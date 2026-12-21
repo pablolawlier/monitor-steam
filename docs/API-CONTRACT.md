@@ -1,0 +1,700 @@
+# Monitor Steam (standalone) — API Contract
+
+Backend Vercel (Serverless Functions, Node, TypeScript, **zero runtime
+dependencies** — só `fetch` nativo) para a versão standalone do app
+Monitor Steam. Portado de `~/workspace/ts-spaces/monitor-steam/server/src/actions.ts`
+(`getDashboard`, `getAchievements`, `getDeadlockStats`,
+`getMatchCardSounds`, `ResolveVanityURL`).
+
+O cliente tipado que consome esta API é `client/src/api.ts` — ele exporta
+as mesmas funções que o cliente antigo usava e os mesmos tipos de resposta.
+
+> **Regra de ouro — chave da Steam:** a chave **nunca** aparece no código,
+> em exemplos, em logs ou em nenhuma resposta. Ela vem de
+> `process.env.STEAM_API_KEY` no servidor, ou do corpo da requisição
+> (`apiKey`) quando o usuário a digita no app. A chave do corpo nunca é
+> registrada em log e nunca é devolvida na resposta.
+
+## Base URL
+
+Mesma origem do deploy Vercel por padrão (`/api/steam`, `/api/deadlock`).
+Se o frontend for servido de outra origem, use `setApiBase(url)` em
+`client/src/api.ts`. A API responde `Access-Control-Allow-Origin: *`.
+
+## Como a chave é resolvida
+
+Ordem, em todos os endpoints que usam a Steam Web API:
+
+1. `apiKey` no corpo da requisição (quando informada e não vazia);
+2. `process.env.STEAM_API_KEY` (variável de ambiente do projeto Vercel);
+3. se nenhuma existir → erro `400 missing_api_key`.
+
+A chave do usuário digitada no app continua valendo por chamada: o cliente
+a guarda no `localStorage` dele (como o app original guardava no banco do
+espaço) e a envia em cada chamada. Nada no servidor persiste a chave.
+
+## Envelope de erro (todos os endpoints)
+
+Qualquer falha de validação ou de upstream retorna HTTP ≠ 2xx com:
+
+```json
+{
+  "error": {
+    "code": "invalid_api_key",
+    "message": "chave inválida"
+  }
+}
+```
+
+| HTTP | `code` | Quando |
+| --- | --- | --- |
+| 400 | `missing_api_key` | sem chave (nem env, nem body) onde ela é obrigatória |
+| 400 | `invalid_steamid` | `steamId` ausente ou diferente de 17 dígitos |
+| 400 | `invalid_appid` | `appid` ausente / não inteiro positivo |
+| 400 | `invalid_account_id` | `accountId` inválido em `op=stats` |
+| 400 | `invalid_hero_id` / `invalid_match_id` / `invalid_variant` | parâmetro inválido em `op=sounds` |
+| 400 | `missing_input` / `input_too_long` / `unrecognized_profile` | `op=resolve` com input inválido |
+| 400 | `unknown_op` | `op` desconhecido |
+| 401 | `invalid_api_key` | Steam respondeu 401/403 — **mensagem fixa: `"chave inválida"`** |
+| 403 | `library_not_public` | perfil público mas a biblioteca não está pública ("Detalhes do jogo") |
+| 404 | `profile_not_found` | Steam não encontrou o perfil |
+| 404 | `vanity_not_found` | `ResolveVanityURL` sem sucesso |
+| 405 | `method_not_allowed` | método HTTP errado |
+| 429 | `steam_rate_limited` | Steam limitou as requisições |
+| 502 | `steam_error` | Steam respondeu outro erro HTTP |
+| 504 | `upstream_timeout` | upstream demorou demais (timeout interno ~20–30s) |
+| 500 | `internal_error` | erro inesperado (sem detalhes vazados) |
+
+Erros **dentro** de uma resposta 200 (campos `error: string | null`) existem
+em `achievements` e em `deadlock` `op=stats` / `op=sounds`, copiando o
+comportamento original: a chamada "funcionou", mas aquele dado específico
+não está disponível (ex.: conquistas privadas, herói sem falas). O cliente
+deve checar esses campos.
+
+---
+
+## `POST /api/steam`
+
+`Content-Type: application/json`. Corpo: `{ "op": "...", ... }`.
+Todos os campos de tempo são os da Steam: `timeCreated`/`lastLogoff`/
+`rtimeLastPlayed` em **segundos epoch**; `updatedAt`/`asOf` em ISO 8601.
+
+### `op: "dashboard"` — perfil + biblioteca
+
+Replica `getDashboard` (lido ao vivo da Steam a cada chamada — **não há
+cache nem banco**; `refreshSteam` é a mesma chamada, ver abaixo).
+
+Request:
+
+```json
+{
+  "op": "dashboard",
+  "steamId": "76561199009613828",
+  "apiKey": "OPCIONAL — só se não houver STEAM_API_KEY no servidor"
+}
+```
+
+Response `200` — nomes de campo **idênticos** ao `dashboardResponse`
+zod do original (`server/src/actions.ts`, linhas ~440–560):
+
+```json
+{
+  "configured": true,
+  "steamId": "76561199009613828",
+  "isPrivate": false,
+  "profile": {
+    "personaName": "Pabim",
+    "avatarUrl": "https://avatars.steamstatic.com/..._full.jpg",
+    "profileUrl": "https://steamcommunity.com/profiles/76561199009613828/",
+    "personaState": 1,
+    "currentAppid": 1422450,
+    "currentGameName": "Deadlock",
+    "level": 23,
+    "country": "BR",
+    "timeCreated": 1576100000,
+    "lastLogoff": 1766000000,
+    "updatedAt": "2026-12-21T12:00:00.000Z"
+  },
+  "games": [
+    {
+      "appid": 1422450,
+      "name": "Deadlock",
+      "playtimeForever": 14880,
+      "playtime2weeks": 3540,
+      "rtimeLastPlayed": 1766000000,
+      "capsuleUrl": "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/library_600x900_2x.jpg",
+      "heroUrl": "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/library_hero.jpg",
+      "genres": ["Action", "Shooter"],
+      "shortDescription": "Deadlock is a multiplayer game in early development.",
+      "metacritic": null,
+      "releaseDate": "23 Aug, 2024",
+      "isFree": true,
+      "achievementsUnlocked": null,
+      "achievementsTotal": null
+    }
+  ],
+  "snapshots": [],
+  "daily": [],
+  "status": {
+    "key": "steam",
+    "asOf": "2026-12-21T12:00:00.000Z",
+    "attemptedAt": "2026-12-21T12:00:00.000Z",
+    "running": false,
+    "late": false,
+    "runningUntil": null,
+    "error": null,
+    "items": {}
+  }
+}
+```
+
+Detalhes do contrato:
+
+- `games` ordenado por `playtimeForever` desc (como o original servia).
+  `playtimeForever` / `playtime2weeks` em **minutos**.
+- `profile` é `null` quando a Steam não devolve o jogador (nesse caso a
+  chamada retorna `404 profile_not_found` em vez de 200).
+- `isPrivate` (campo **novo**): `true` quando
+  `communityvisibilitystate != 3`. Nesse caso a resposta vem com os dados
+  do perfil e `games: []` — o cliente deve mostrar um aviso ("perfil
+  privado") em vez de inventar números. Não há erro HTTP nesse caso.
+- `status` replica o shape do `refreshStatusSchema` do space-sdk. Como
+  não há cache, toda chamada é uma leitura fresca: `running: false`,
+  `error: null`, `asOf`/`attemptedAt` = hora da chamada. O cliente pode
+  continuar lendo `dashboard.status.error` como antes.
+- `achievementsUnlocked` / `achievementsTotal` são sempre `null` aqui: no
+  original eles vinham do cache do banco, alimentado por `getAchievements`.
+  O cliente deve mesclar o resultado de `op: "achievements"` no jogo
+  correspondente quando o usuário abrir o detalhe.
+- `genres` é `string[]` (o original guardava JSON-text no banco e fazia
+  parse na leitura; aqui já sai parseado).
+- Metadados da loja (`genres`, `shortDescription`, `metacritic`,
+  `releaseDate`, `isFree`, via `store.steampowered.com/api/appdetails`,
+  `l=portuguese&cc=BR`) são buscados para os 24 jogos mais relevantes
+  (por `playtime2weeks`, depois `playtimeForever`); falha é best-effort e
+  deixa os campos `null`/`[]`.
+- `games` vem só de `GetOwnedGames`: a biblioteca é os jogos que a conta
+  POSSUI. Jogos da biblioteca compartilhada (Steam Families) não entram —
+  a API não os devolve, e as horas deles não podem ser puxadas
+  automaticamente (ver histórico: recurso removido em 21/12/2026 por
+  decisão do usuário, por funcionar só pela metade).
+
+#### Imagens — URLs diretas do Steam CDN (sem proxy)
+
+`avatarUrl`, `capsuleUrl` e `heroUrl` são URLs diretas do Steam CDN, que
+envia `Access-Control-Allow-Origin: *`, e `card.ts`/`matchCard.ts` já usam
+`img.crossOrigin = "anonymous"` — por isso **não existe `api/image.ts`**
+(não crie um proxy: ele só adicionaria latência e custo).
+
+- Avatar: `player.avatarfull` da Steam, direto.
+- Capsule: `https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900_2x.jpg`
+  (600×900 real; o arquivo sem `_2x` é só 300×450).
+- Hero: `https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_hero.jpg`.
+- **Fallback (cliente, no `onError` da `<img>`):** trocar o host
+  `cdn.cloudflare.steamstatic.com` por
+  `shared.akamai.steamstatic.com/store_item_assets` — mesma ordem do
+  `capsuleUrls()`/`heroUrls()` original. O helper
+  `steamArtFallbacks(appid)` em `client/src/api.ts` devolve as listas
+  completas (`capsule`: `_2x` cloudflare → `_2x` akamai → normal
+  cloudflare → normal akamai; `hero`: cloudflare → akamai →
+  `capsule_616x353.jpg`).
+- Diferença do original: lá, capsule só era buscada para os 40 primeiros
+  jogos e hero para os 12 primeiros (economia de blob storage). Aqui não
+  há custo de armazenamento, então **todos** os jogos recebem as duas URLs.
+
+#### `snapshots` / `daily` — histórico diário de horas
+
+No original, `snapshots` vinha da tabela `snapshots` (um registro por dia,
+`America/Sao_Paulo`, podado a 180 dias) e alimentava o gráfico "Histórico
+de horas" e o delta "desde ontem" (`App.tsx` lê `dashboard.snapshots`).
+
+**Aqui o servidor sempre retorna `snapshots: []` e `daily: []`** (o segundo
+é um alias com o mesmo conteúdo). Não há banco no servidor.
+
+O cliente acumula o histórico localmente — o helper já existe em
+`client/src/api.ts`:
+
+- `recordDailySnapshot(dashboard)` — após cada `getDashboard`/
+  `refreshSteam` bem-sucedido, grava/atualiza o snapshot de hoje
+  (`{ day, totalMinutes, minutes2weeks, gameCount, level }`) em
+  `localStorage["monitor-steam:daily-snapshots:<steamId>"]` (chave POR
+  USUÁRIO — trocar de perfil nunca mistura históricos), poda a 180 dias e
+  devolve o histórico ordenado (mais antigo primeiro).
+- `loadDailySnapshots(steamId?)` — lê o histórico acumulado daquele usuário.
+- O cliente deve usar esse histórico no lugar de `dashboard.snapshots`
+  (o gráfico só aparece a partir do segundo dia, como antes).
+- Consequência conhecida: o histórico vive por navegador/dispositivo —
+  trocar de navegador zera o gráfico até o segundo dia. Aceito pelo
+  desenho standalone (sem banco).
+
+### `op: "achievements"` — conquistas de um jogo
+
+Replica `getAchievements` (`GetPlayerAchievements` + `GetSchemaForGame`).
+Sem escrita em banco (o original atualizava o cache do jogo).
+
+Request:
+
+```json
+{ "op": "achievements", "steamId": "76561199009613828", "appid": 440, "apiKey": "OPCIONAL" }
+```
+
+Response `200`:
+
+```json
+{
+  "appid": 440,
+  "unlocked": 12,
+  "total": 30,
+  "recent": [
+    { "name": "First Blood", "iconUrl": "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/440/....jpg", "unlockTime": 1766000000 }
+  ],
+  "error": null
+}
+```
+
+- `recent`: até 5 conquistas desbloqueadas mais recentes, por
+  `unlockTime` desc. `iconUrl` é a URL direta do ícone do schema
+  (`meta.icon`); `name` é o `displayName` do schema (ou o `apiname`).
+- Quando a Steam nega as conquistas (403 — "Detalhes do jogo" não
+  públicos o bastante), a resposta é `200` com `unlocked: null`,
+  `total: null`, `recent: []` e `error` com a mensagem original:
+  `"A Steam não liberou as conquistas deste perfil. Confere se \"Detalhes do jogo\" está público nas configurações de privacidade."`
+- Jogo sem conquistas: `error: "Este jogo não tem conquistas na Steam."`
+  (quando a Steam devolve erro contendo "no stats"); outros casos sem
+  estatísticas: `"Não consegui ler as conquistas deste jogo (perfil privado ou jogo sem estatísticas)."`
+
+### `op: "achievements-hub"` — conquistas completas de vários jogos (hub "Caça-conquistas")
+
+Um `GetPlayerAchievements` + um `GetSchemaForGame` + um
+`GetGlobalAchievementPercentagesForApp` por jogo, até 20 jogos por
+chamada (o cliente manda os top 20 por horas). O `GetGlobal...` não
+precisa de chave (documentação da Steam); os outros dois precisam.
+Jogos que falham (sem conquistas, stats não públicos, timeout) voltam
+com `error` naquele jogo em vez de derrubar o hub inteiro.
+
+Request:
+
+```json
+{ "op": "achievements-hub", "steamId": "76561199009613828", "appids": [440, 570], "apiKey": "OPCIONAL" }
+```
+
+Response `200`:
+
+```json
+{
+  "games": [
+    {
+      "appid": 440,
+      "name": "Team Fortress 2",
+      "unlocked": 12,
+      "total": 30,
+      "error": null,
+      "achievements": [
+        {
+          "apiname": "TF_FIRST_BLOOD",
+          "displayName": "First Blood",
+          "description": "Get the first kill in a round.",
+          "iconUrl": "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/440/....jpg",
+          "iconGrayUrl": "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/440/....jpg",
+          "achieved": true,
+          "unlockTime": 1766000000,
+          "globalPct": 48.2
+        }
+      ]
+    }
+  ],
+  "covered": 1,
+  "requested": 2
+}
+```
+
+- `globalPct` = % global de desbloqueio (0–100) ou `null` quando a Steam
+  não devolveu. `iconUrl`/`iconGrayUrl` são as URLs diretas do schema
+  (`icon`/`icongray`); `displayName`/`description` vêm do schema (ou o
+  `apiname` quando o schema não traz). `name` vem do `gameName` do schema.
+  Jogos sem dados (`error` não nulo) têm o nome resolvido via appdetails
+  da loja (`/api/appdetails`, um appid por chamada, best-effort) e o
+  `error` traz o motivo em português — o cliente ainda resolve o nome
+  pela biblioteca quando o payload vem do cache antigo.
+- `covered` = jogos com dados (`error === null`); `requested` = appids
+  pedidos. `appids` vazio ou inválido → `400 invalid_appids`.
+- Cache: sem cache no servidor — o cliente guarda o último payload bom
+  em `localStorage["monitor-steam:achievements-hub:<steamId>"]`
+  (`loadCachedAchievementsHub` / `saveCachedAchievementsHub` em
+  `client/src/api.ts`, mesmo padrão do cache de Deadlock) e usa
+  `staleTime` de 30 min no react-query.
+
+### `op: "resolve"` — link / SteamID64 / vanity → SteamID64
+
+Replica `resolveSteamId` (originalmente parte de `saveSettings`).
+
+Request:
+
+```json
+{ "op": "resolve", "input": "https://steamcommunity.com/id/pabim/", "apiKey": "OPCIONAL" }
+```
+
+Response `200`:
+
+```json
+{ "steamId": "76561199009613828" }
+```
+
+Regras:
+
+- `https://steamcommunity.com/profiles/76561199009613828/` → extrai o
+  SteamID64 da URL. **Não precisa de chave.**
+- `"76561199009613828"` (17 dígitos) → devolve como está. **Não precisa
+  de chave.**
+- `/id/<vanity>` ou nome vanity puro (sem `/` nem `.`, `@` inicial
+  opcional) → chama `ISteamUser/ResolveVanityURL/v1`. **Precisa de chave**
+  (body `apiKey` ou env `STEAM_API_KEY`); sem ela, erro `400
+  missing_api_key` pedindo SteamID64 ou chave.
+- Vanity inexistente → `404 vanity_not_found`.
+
+---
+
+## `GET /api/deadlock`
+
+Sem chave. API pública da comunidade (`api.deadlock-api.com`, sem relação
+com a Valve). Cobertura = partidas **registradas** por aquele serviço —
+pode não cobrir todas as horas jogadas na Steam; a UI deve manter o rótulo
+"API comunitária" como o original fazia.
+
+### `op=stats` — stats do Deadlock
+
+Replica `getDeadlockStats` **inteiro** (mesma agregação, mesmos nomes de
+campo do `deadlockResponse` zod original).
+
+```
+GET /api/deadlock?op=stats&steamId=76561199009613828
+GET /api/deadlock?op=stats&accountId=1049348100
+```
+
+`accountId = SteamID64 − 76561197960265728` (ex.: Pabim
+`76561199009613828 → 1049348100`). Aceita `steamId` **ou** `accountId`
+(`accountId` vence se ambos vierem).
+
+Response `200`:
+
+```json
+{
+  "available": true,
+  "error": null,
+  "matches": 173,
+  "wins": 86,
+  "winRate": 0.497,
+  "kills": 1200,
+  "deaths": 800,
+  "assists": 950,
+  "kda": 2.69,
+  "heroes": [
+    {
+      "heroId": 69,
+      "name": "The Doorman",
+      "matches": 62,
+      "wins": 31,
+      "winRate": 0.5,
+      "kda": 3.1,
+      "lastPlayed": 1766000000,
+      "iconUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/....png",
+      "cardUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/....png"
+    }
+  ],
+  "items": [
+    { "itemId": 123, "name": "Quicksilver Reload", "slotType": "spirit", "tier": 3, "matches": 132, "iconUrl": "https://assets-bucket.deadlock-api.com/....png" }
+  ],
+  "itemsMatchesCovered": 173,
+  "heroItems": [
+    { "heroId": 69, "items": [ { "itemId": 123, "matches": 55 } ] }
+  ],
+  "patrons": {
+    "hiddenKing": { "matches": 82, "wins": 39 },
+    "archmother": { "matches": 77, "wins": 40 }
+  },
+  "recentForm": { "matches": 10, "wins": 4, "results": [true, false, false, true, false, false, false, true, false, false] },
+  "bestMatches": [
+    {
+      "heroId": 69, "matchId": 41234567, "startTime": "2026-12-05 23:46:10",
+      "durationS": 2345, "won": true, "team": "Team0",
+      "kills": 19, "deaths": 5, "assists": 15, "kda": 6.8,
+      "netWorth": 76207, "lastHits": 210, "denies": 12, "playerLevel": 18,
+      "playerDamage": 45000, "damageTaken": 22000, "healing": 3000,
+      "creepKills": 180, "creepDamage": 40000, "bossDamage": 5000,
+      "neutralKills": 25, "bulletKills": 12, "abilityKills": 5,
+      "meleeKills": 2, "headshotKills": 3
+    }
+  ],
+  "heroMatches": [
+    { "heroId": 69, "matches": [ { "...mesmo shape de DeadlockMatch..." } ] }
+  ],
+  "updatedAt": "2026-12-21T12:00:00.000Z"
+}
+```
+
+Semântica (copiada do original — não reinterpretar):
+
+- `heroes`: **todos** os heróis com partidas registradas (mais jogados
+  primeiro, teto de 40). `winRate` = `wins / matches` (0–1, não %).
+  `kda` = `(kills + assists) / max(deaths, 1)`. `lastPlayed` = epoch
+  segundos do `hero-stats` (ou `null`).
+- `iconUrl` = `images.icon_image_small`; `cardUrl` =
+  `images.icon_hero_card` do asset do herói (`/v1/assets/heroes/{id}`) —
+  URLs diretas do CDN da API comunitária.
+- `items`: top 3 itens de loja (**só `type: "upgrade"`** — habilidades
+  misturadas na lista de compras são descartadas via `/v1/assets/items/{id}`),
+  contados por partida em que foram comprados (vendeu depois, conta do
+  mesmo jeito), sobre **todo** o histórico. `itemsMatchesCovered` = nº de
+  partidas registradas cobertas pela contagem.
+- `patrons`: vitórias por patrono sobre todo o histórico — `hiddenKing`
+  = Team0 / Âmbar, `archmother` = Team1 / Safira. Só contam partidas com
+  lado (`team`) e vencedor (`winning_team`) conhecidos.
+- `recentForm`: últimas 10 partidas com resultado conhecido
+  (mais recentes primeiro na caminhada, devolvidas em `results` do mais
+  antigo para o mais recente: `true` = vitória). `matches` pode ser < 10
+  para jogadores novos.
+- `bestMatches`: uma por herói — a de **mais kills** (desempate: KDA,
+  depois net worth), calculada sobre a caminhada completa.
+- `heroMatches`: todas as partidas registradas agrupadas por herói
+  (mais recentes primeiro), teto de 200 por herói / 1500 no total.
+  `won: null` quando o vencedor é desconhecido; `startTime` é a string
+  crua da API (`"2026-10-20 23:46:10"`).
+- `heroItems`: contagem de itens de loja por herói (top 12 por herói,
+  só `itemId` + `matches`), da mesma caminhada do histórico — usada
+  pelo cliente para mostrar o % de escolha do próprio jogador nos itens
+  do meta de cada herói. Habilidades não são filtradas aqui (nunca
+  batem com um id de item do meta, então o cliente as ignora).
+- Paginação: o endpoint de metadados não tem offset; histórias acima de
+  1000 partidas são percorridas com cursor inclusivo `max_match_id`
+  (último id − 1). Se a paginação falhar, `items`/`patrons`/`recentForm`/
+  `bestMatches`/`heroMatches` voltam vazios em vez de um histórico
+  parcial rotulado como "all time" (o resto dos stats continua valendo).
+- Sem partidas registradas: `available: false`, `error` com a mensagem
+  original (`"A API comunitária do Deadlock ainda não tem partidas registradas pra esse perfil."`),
+  demais campos zerados e `updatedAt: null` — HTTP 200.
+- Cache: sem cache em servidor; a resposta de sucesso carrega
+  `Cache-Control: s-maxage=21600, stale-while-revalidate=3600` (6h, como
+  o cache original) para o edge da Vercel reutilizar por URL.
+
+### `op=hero-meta` — builds e itens do meta por herói
+
+Agrega, no servidor, os endpoints de analytics da API comunitária
+(verificados contra o OpenAPI da API em 2026-12-21):
+
+```
+GET /api/deadlock?op=hero-meta&heroId=69
+```
+
+Response `200`:
+
+```json
+{
+  "heroId": 69,
+  "heroName": "The Doorman",
+  "available": true,
+  "error": null,
+  "builds": [
+    { "buildId": 610355, "name": "Joechuck's DOOR MAXING: Fire and Ice Man", "matches": 141392, "wins": 63423, "winRate": 0.449, "players": 29483 }
+  ],
+  "items": [
+    { "itemId": 7409189, "name": "Improved Spirit", "slotType": "spirit", "tier": 2, "iconUrl": "https://assets-bucket.deadlock-api.com/....png", "matches": 1035781, "wins": 482639, "winRate": 0.466, "pickRate": 0.45, "avgBuyTimeS": 936.6 }
+  ],
+  "heroMatchesTotal": 2300000,
+  "abilityOrders": [
+    { "abilities": [ { "itemId": 103496908, "name": "Call Bell", "iconUrl": "https://assets-bucket.deadlock-api.com/....png" } ], "matches": 35187, "wins": 16726, "winRate": 0.475, "players": 11451 }
+  ],
+  "windowStart": "2026-11-21T00:00:00.000Z",
+  "updatedAt": "2026-12-21T14:00:00.000Z"
+}
+```
+
+Semântica:
+
+- Fontes (todas com `min_unix_timestamp=1795219200`, o início da
+  temporada atual, padrão dos próprios endpoints): `item-stats`
+  (`hero_id` + `bucket=hero`, `min_matches=500`), `hero-build-stats`
+  (`hero_ids`, `min_matches=500`), `ability-order-stats` (`hero_id`,
+  `min_matches=500`) e `hero-stats` (denominador). Nomes de builds
+  resolvidos em `/v1/builds/{hero_id}/{build_id}` (fallback `Build #id`
+  quando a build sumiu); nomes/ícones de itens e habilidades em
+  `/v1/assets/items/{id}` (só `type: "upgrade"` entra em `items`).
+- `builds`: top 5 por nº de partidas. `items`: top 15 por nº de
+  partidas compradas. `abilityOrders`: top 2 por nº de partidas
+  (sequência completa de upgrades, ≥ 3 passos resolvidos).
+- `pickRate` = partidas em que o item foi comprado ÷ `heroMatchesTotal`
+  (partidas de jogadores com o herói na mesma janela). `winRate` =
+  `wins / (wins + losses)`. `avgBuyTimeS` = tempo médio de compra em
+  segundos (ou `null`).
+- Sem dados do meta para o herói: `available: false` + `error`, HTTP 200.
+- Cache: resposta de sucesso carrega `Cache-Control: s-maxage=86400,
+  stale-while-revalidate=3600` (24h — analytics atualizam diariamente);
+  o cliente ainda guarda por herói em localStorage
+  (`monitor-steam:hero-meta:<heroId>`).
+
+### `op=build-detail` — itens de uma build da comunidade
+
+Detalhe de uma build da lista do `hero-meta`: o ID, o nome, a
+descrição do autor e os itens agrupados nas fases da build, na ordem
+de compra. Fonte: `/v1/builds/{hero_id}/{build_id}` da API comunitária
+(verificado ao vivo em 2026-12-21); nomes/ícones/tiers resolvidos em
+`/v1/assets/items/{id}`.
+
+```
+GET /api/deadlock?op=build-detail&heroId=69&buildId=610355
+```
+
+Response `200`:
+
+```json
+{
+  "heroId": 69,
+  "buildId": 610355,
+  "name": "Joechuck's DOOR MAXING: Fire and Ice Man",
+  "description": "Door people to walker and spawn, ...",
+  "available": true,
+  "error": null,
+  "categories": [
+    { "name": "Início de jogo", "description": "Battlevest Most lanes",
+      "items": [
+        { "itemId": 3862866912, "name": "Restorative Shot", "slotType": "weapon", "tier": 1, "iconUrl": "https://assets-bucket.deadlock-api.com/....png", "kind": "upgrade" }
+      ] }
+  ]
+}
+```
+
+Semântica:
+
+- `categories`: só as fases com itens (categorias vazias são
+  descartadas); cada fase traz os itens na ordem em que o autor os
+  listou. O nome da fase é o do autor, exceto as chaves do próprio jogo
+  (`#Citadel_HeroBuilds_EarlyGame` → "Início de jogo",
+  `#Citadel_HeroBuilds_MidGame` → "Meio de jogo",
+  `#Citadel_HeroBuilds_LateGame` → "Fim de jogo").
+- `kind` é `"upgrade"` para itens de loja; qualquer outro valor é uma
+  habilidade do herói. Itens sem asset resolvido são omitidos.
+- Build apagada ou sem itens: `available: false` + `error`, HTTP 200.
+- Cache: `Cache-Control: s-maxage=86400, stale-while-revalidate=3600`
+  (24h — builds mudam raramente); o cliente guarda por herói+build em
+  localStorage (`monitor-steam:build-detail:<heroId>:<buildId>`).
+- Não há API para favoritar uma build dentro do Deadlock: o cliente
+  mostra o ID com botão de copiar e a instrução de pesquisar o ID no
+  navegador de builds do herói dentro do jogo.
+
+### `op=sounds` — falas do card animado de partida
+
+Replica `getMatchCardSounds`. Retorna URLs diretas do CDN de sons
+(`assets-bucket.deadlock-api.com`, `Access-Control-Allow-Origin: *`) —
+**não** há download nem proxy de áudio.
+
+```
+GET /api/deadlock?op=sounds&matchId=41234567&heroId=69&team=Team0&variant=0
+```
+
+| Parâmetro | Obrigatório | Descrição |
+| --- | --- | --- |
+| `heroId` | sim | id do herói (1–100000) |
+| `matchId` | sim | id da partida (≥ 0) — define a variante deterministicamente |
+| `team` | não | `"Team0"` (Hidden King) ou `"Team1"` (Archmother); outro valor/nulo → Hidden King |
+| `variant` | não | offset de "trocar fala", 0–20 (padrão 0) |
+
+Response `200` — nomes de campo **idênticos** ao
+`matchCardSoundsResponse` zod original, mais os aliases `patronUrl` /
+`heroUrl`:
+
+```json
+{
+  "heroName": "The Doorman",
+  "heroLineUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/sounds/vo/doorman/doorman_select_03.mp3",
+  "heroLineVariant": 3,
+  "patronName": "Hidden King",
+  "patronLineUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/sounds/vo/announcer/male_patron/patron_male_praise_doorman.mp3",
+  "themeUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/sounds/music/music_title_155bpm.mp3",
+  "error": null,
+  "patronUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/sounds/vo/announcer/male_patron/patron_male_praise_doorman.mp3",
+  "heroUrl": "https://assets-bucket.deadlock-api.com/assets-api-res/sounds/vo/doorman/doorman_select_03.mp3"
+}
+```
+
+Semântica:
+
+- **Ordem de reprodução (cliente): patrono primeiro, depois o herói.**
+  `patronLineUrl` = fala do patrono elogiando o herói pelo nome;
+  `heroLineUrl` = fala de seleção do herói ("fala principal").
+- `codename` vem de `class_name` do asset do herói (`hero_doorman` →
+  `doorman`). Padrões (verificados contra o índice de sons):
+  - herói: `vo/<codename>/<codename>_select_NN.mp3`, NN 01–10;
+  - patrono: `vo/announcer/<male|female>_patron/patron_<male|female>_praise_<codename>.mp3`
+    (male = Hidden King / Team0; female = Archmother / Team1).
+  - Exceções, na ordem de tentativa: Sinclair usa
+    `magician_henry_select_NN` primeiro; alguns heróis têm variantes
+    `_alt_01`–`_alt_05` e `..._henry_select_NN_a`.
+- Variante determinística: `start = (((matchId % 10) + variant) % 10 + 10) % 10`;
+  tenta-se `start, start+1, …` (10 passos); variantes ausentes caem para
+  a próxima — todo herói termina com uma fala. `heroLineVariant` é o NN
+  (1–10) efetivamente escolhido, ou `null`.
+- `themeUrl` é sempre o tema-título
+  `music/music_title_155bpm.mp3` (170s) — cama de fundo do card, com ducking
+  sob as falas no cliente (ganho 0.16 sob as falas, 0.42 entre elas, fade
+  in/out), como no original.
+- Falha parcial: se nenhuma fala existir, `heroLineUrl`/`patronLineUrl`
+  são `null` e `error` traz `"Não consegui baixar as falas desse herói agora."`
+  (o card toca em silêncio). Se o `codename` for inválido:
+  `error: "Não achei as falas desse herói na API comunitária."`,
+  `themeUrl` continua preenchido.
+- Cache: `Cache-Control: s-maxage=86400, stale-while-revalidate=3600`.
+
+---
+
+## `client/src/api.ts` — o que o agente do cliente precisa saber
+
+Funções (mesmos nomes do cliente antigo):
+
+| Função | Endpoint | Notas |
+| --- | --- | --- |
+| `getDashboard({ steamId, apiKey? })` | `POST /api/steam` `op: "dashboard"` | leitura ao vivo |
+| `refreshSteam({ steamId, apiKey? })` | idem | **alias** de `getDashboard` — não há cache no servidor, então todo dashboard já é um refresh |
+| `getDeadlockStats({ steamId })` | `GET /api/deadlock?op=stats` | sem chave |
+| `getHeroMeta({ heroId })` | `GET /api/deadlock?op=hero-meta` | sem chave |
+| `getBuildDetail({ heroId, buildId })` | `GET /api/deadlock?op=build-detail` | sem chave |
+| `getMatchCardSounds({ steamId?, matchId, heroId, team, variant? })` | `GET /api/deadlock?op=sounds` | `steamId` é aceito por compatibilidade de assinatura e **não é enviado** |
+| `getAchievements({ steamId, appid, apiKey? })` | `POST /api/steam` `op: "achievements"` | mesclar `unlocked`/`total` no jogo |
+| `getAchievementsHub({ steamId, appids, apiKey? })` | `POST /api/steam` `op: "achievements-hub"` | hub "Caça-conquistas": dados completos de conquistas de até 20 jogos; cliente guarda em `localStorage` (ver abaixo) |
+| `resolveProfile({ input, apiKey? })` | `POST /api/steam` `op: "resolve"` | link / SteamID64 / vanity |
+
+Também exportados: tipos `DashboardResponse` (= `Dashboard`), `Game`,
+`Profile`, `DeadlockStats`, `DeadlockHero`, `DeadlockItem`,
+`DeadlockMatch`, `MatchCardSounds`, `AchievementsResponse`,
+`ResolveResponse`, `ApiError` (com `status` e `code`), `setApiBase(url)`,
+`steamArtFallbacks(appid)`, `steamIdToAccountId(steamId)`,
+`recordDailySnapshot(dashboard)` / `loadDailySnapshots()` (ver seção
+`snapshots`/`daily` acima) e a constante `DAILY_SNAPSHOTS_KEY`.
+
+Erros HTTP viram `ApiError` com a mensagem do servidor — o cliente pode
+mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
+"invalid_api_key"` → mostrar "chave inválida" e abrir as configurações.
+
+## Deploy (Vercel)
+
+- `vercel.json` é mínimo: só fixa `maxDuration: 60` nas duas functions
+  (o `op=stats` do Deadlock pode percorrer milhares de partidas; o padrão
+  de 15s do plano Hobby seria curto demais). O resto é o padrão da Vercel
+  (ela compila o TypeScript de `api/` sozinha — **não há `dependencies` de
+  runtime no `package.json`**; `typescript` e `@types/node` são só
+  `devDependencies` para `npm run typecheck`).
+- Variável de ambiente (opcional, mas recomendada): `STEAM_API_KEY` — a
+  chave do servidor. Sem ela, cada chamada precisa de `apiKey` no corpo.
+- Sem banco, sem cron, sem segredo em código.
+
+## Diferenças para o app original (resumo)
+
+| Original (space) | Standalone (Vercel) |
+| --- | --- |
+| Arte em blobs (`capsuleBlobKey`/`heroBlobKey`/`avatarBlobKey`) | URLs diretas do Steam CDN (`capsuleUrl`/`heroUrl`/`avatarUrl`) — mesmos nomes de campo da **resposta** |
+| Arte de herói/item Deadlock em blobs | URLs diretas (`iconUrl`/`cardUrl`) |
+| Sons baixados para blobs | URLs diretas do CDN de sons (`heroLineUrl`/`patronLineUrl`/`themeUrl` + aliases `heroUrl`/`patronUrl`) |
+| `snapshots` do banco (180 dias) | `snapshots: []` + `daily: []`; cliente acumula em `localStorage` |
+| Cache Deadlock 6h no banco | `Cache-Control: s-maxage=21600` no edge |
+| Cache dashboard 10 min + refresh diário | sem cache — cada chamada lê ao vivo |
+| `saveSettings` / `removeSettings` (persistiam chave) | **não existem** — a chave vive no `localStorage` do cliente e vai por chamada |
+| `getDashboard` devolvia dados em cache + status de refresh | devolve dados frescos + `status` "fresco" (mesmo shape) |
+| `isPrivate` não existia (biblioteca privada era erro) | `isPrivate: true` + `games: []` no dashboard |

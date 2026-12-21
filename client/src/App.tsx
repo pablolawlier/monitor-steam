@@ -1,0 +1,962 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ApiError,
+  getDashboard,
+  loadDailySnapshots,
+  recordDailySnapshot,
+  refreshSteam,
+  resolveProfile,
+  type DashboardSnapshot,
+} from "./api";
+import { featuredGame, formatDate, type Game } from "./format";
+import { formatClock, Icon, ICONS, Modal } from "./ui";
+import { DeadlockSection, MonitorTab, useDeadlockStats } from "./DeadlockViews";
+import { CardTab, GameDetail, LibraryTab } from "./CardLibraryTabs";
+import { CompareView } from "./CompareView";
+import { AchievementHub } from "./AchievementHub";
+
+// ---------------------------------------------------------------------------
+// Multi-user (localStorage): each user keeps their own Steam id + optional
+// API key. Seeded with Pabim, the app owner; friends add their own.
+// ---------------------------------------------------------------------------
+
+export interface SteamUser {
+  id: string;
+  name: string;
+  steamId: string;
+  apiKey?: string;
+}
+
+const USERS_KEY = "monitor-steam:users";
+const ACTIVE_USER_KEY = "monitor-steam:active-user";
+const DEFAULT_USER: SteamUser = {
+  id: "pabim",
+  name: "Pabim",
+  steamId: "76561199009613828",
+};
+
+function loadUsers(): SteamUser[] {
+  try {
+    const raw = localStorage.getItem(USERS_KEY);
+    if (!raw) return [DEFAULT_USER];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [DEFAULT_USER];
+    const users = parsed.filter(
+      (u): u is SteamUser =>
+        typeof u === "object" &&
+        u !== null &&
+        typeof (u as SteamUser).steamId === "string" &&
+        typeof (u as SteamUser).name === "string" &&
+        typeof (u as SteamUser).id === "string",
+    );
+    if (users.length === 0) return [DEFAULT_USER];
+    if (!users.some((u) => u.steamId === DEFAULT_USER.steamId)) {
+      users.unshift(DEFAULT_USER);
+    }
+    return users;
+  } catch {
+    return [DEFAULT_USER];
+  }
+}
+
+function loadActiveUserId(users: SteamUser[]): string {
+  const saved = localStorage.getItem(ACTIVE_USER_KEY);
+  if (saved && users.some((u) => u.id === saved)) return saved;
+  return users[0]?.id ?? DEFAULT_USER.id;
+}
+
+function newUserId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `u-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+type Tab = "monitor" | "card" | "biblioteca" | "conquistas";
+
+// ---------------------------------------------------------------------------
+// Profiles (multi-user): add / switch / remove Steam users
+// ---------------------------------------------------------------------------
+
+/** Display name for a profile that was just resolved, before the
+ * dashboard has a chance to return the real persona name. */
+function displayNameFromInput(input: string, steamId: string): string {
+  const idMatch = input.match(/steamcommunity\.com\/id\/([^/?#]+)/i);
+  if (idMatch?.[1]) return decodeURIComponent(idMatch[1]);
+  if (/^\d{17}$/.test(input) || /\/profiles\/\d{17}/.test(input)) return `Steam ${steamId}`;
+  if (!input.includes("/") && !input.includes(".") && !input.includes(" ")) {
+    return input.replace(/^@/, "");
+  }
+  return `Steam ${steamId}`;
+}
+
+function AddProfileForm({
+  users,
+  onAdded,
+  setNotice,
+}: {
+  users: SteamUser[];
+  onAdded: (user: SteamUser) => void;
+  setNotice: (text: string) => void;
+}) {
+  const [profileInput, setProfileInput] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const input = profileInput.trim();
+    const key = apiKey.trim() || undefined;
+    if (!input) {
+      setError("Cola o link do perfil Steam, o SteamID64 ou o nome personalizado (/id/…).");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const { steamId } = await resolveProfile({ input, apiKey: key });
+      let name = displayNameFromInput(input, steamId);
+      // Fetch the persona name when the dashboard is reachable; when
+      // there is no key (server or user), the profile is still added
+      // and the name is corrected once the dashboard loads.
+      try {
+        const dash = await getDashboard({ steamId, apiKey: key });
+        if (dash.profile?.personaName) name = dash.profile.personaName;
+      } catch {
+        // keep the derived name; the app shows the key form if needed
+      }
+      const existing = users.find((u) => u.steamId === steamId);
+      const user: SteamUser = existing
+        ? { ...existing, name, ...(key ? { apiKey: key } : {}) }
+        : { id: newUserId(), name, steamId, ...(key ? { apiKey: key } : {}) };
+      onAdded(user);
+      setNotice(existing ? `${name} atualizado e ativado.` : `${name} adicionado e ativado.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não consegui resolver esse perfil.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputClass =
+    "w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <label htmlFor="add-profile" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
+          Link do perfil Steam
+        </label>
+        <input
+          id="add-profile"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          value={profileInput}
+          onChange={(e) => setProfileInput(e.target.value)}
+          placeholder="steamcommunity.com/profiles/… ou /id/…"
+          className={inputClass}
+        />
+        <p className="mt-1.5 text-sm text-[var(--dim)]">
+          Aceita o link completo, o SteamID64 ou o nome personalizado (/id/…).
+        </p>
+      </div>
+      <div>
+        <label htmlFor="add-key" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
+          Chave da API da Steam (opcional)
+        </label>
+        <input
+          id="add-key"
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder="Cola a chave aqui, se tiver uma"
+          className={`${inputClass} font-mono`}
+        />
+        <p className="mt-1.5 text-sm text-[var(--dim)]">
+          Só precisa se o servidor não tiver chave configurada — e só vale pra
+          resolver nome personalizado (/id/…). Cria grátis em{" "}
+          <a
+            href="https://steamcommunity.com/dev/apikey"
+            target="_blank"
+            rel="noreferrer"
+            className="font-bold text-[var(--accent)] underline"
+          >
+            steamcommunity.com/dev/apikey
+          </a>{" "}
+          logado na sua conta. A chave fica salva só no seu navegador, junto com este perfil.
+        </p>
+      </div>
+      <p className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--dim)]">
+        Pra API mostrar os jogos e as horas, deixa o perfil e os &ldquo;Detalhes do jogo&rdquo;
+        públicos em <span className="font-bold text-[var(--text)]">Configurações de privacidade</span>{" "}
+        da Steam.
+      </p>
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-500">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy}
+        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] disabled:opacity-60"
+      >
+        {busy ? "Adicionando perfil…" : "Adicionar perfil"}
+      </button>
+    </form>
+  );
+}
+
+function ProfilesModal({
+  users,
+  activeUserId,
+  onSwitch,
+  onRemove,
+  onAdded,
+  onClose,
+  setNotice,
+}: {
+  users: SteamUser[];
+  activeUserId: string;
+  onSwitch: (id: string) => void;
+  onRemove: (id: string) => void;
+  onAdded: (user: SteamUser) => void;
+  onClose: () => void;
+  setNotice: (text: string) => void;
+}) {
+  return (
+    <Modal title="Gerenciar perfis" onClose={onClose}>
+      <div className="space-y-6">
+        <div>
+          <h3 className="mb-2 text-sm font-extrabold text-[var(--text)]">Perfis salvos</h3>
+          {/* A lista aqui é a mesma `users` do TopBar (fonte única): nunca
+              filtrar o perfil padrão — o Pabim tem que aparecer sempre. */}
+          {users.length === 0 ? (
+            <p className="text-sm text-[var(--dim)]">Nenhum perfil salvo ainda.</p>
+          ) : (
+            <ul className="space-y-2">
+              {users.map((u) => (
+              <li
+                key={u.id}
+                className="flex items-center gap-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => onSwitch(u.id)}
+                  aria-pressed={u.id === activeUserId}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block truncate text-sm font-extrabold text-[var(--text)]">
+                    {u.name}
+                    {u.id === activeUserId && (
+                      <span className="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-accent)]">
+                        ativo
+                      </span>
+                    )}
+                  </span>
+                  <span className="block truncate font-mono text-xs text-[var(--dim)]">
+                    {u.steamId}
+                    {u.apiKey ? " · com chave" : ""}
+                  </span>
+                </button>
+                {users.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(u.id)}
+                    aria-label={`Remover ${u.name}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)]"
+                  >
+                    <Icon path={ICONS.x} className="h-4 w-4" />
+                  </button>
+                )}
+              </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            Trocar de perfil recarrega o monitor, o Deadlock e as conquistas com os dados do
+            novo perfil. Cada chave fica só no navegador de quem adicionou o perfil.
+          </p>
+        </div>
+        <div>
+          <h3 className="mb-3 text-sm font-extrabold text-[var(--text)]">Adicionar perfil</h3>
+          <AddProfileForm users={users} onAdded={onAdded} setNotice={setNotice} />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Top bar — always visible: wordmark + user switcher + profiles button.
+// It must render on every screen (loading, key needed, error), not just
+// on the dashboard, or friends can't switch profiles before connecting.
+// ---------------------------------------------------------------------------
+
+function TopBar({
+  users,
+  activeUserId,
+  onSelectUser,
+  onOpenProfiles,
+}: {
+  users: SteamUser[];
+  activeUserId: string;
+  onSelectUser: (id: string) => void;
+  onOpenProfiles: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <p className="shrink-0 font-mono text-sm font-black uppercase tracking-[0.2em] text-[var(--accent)]">
+        Monitor Steam
+      </p>
+      <label htmlFor="active-user" className="sr-only">
+        Perfil Steam ativo
+      </label>
+      <select
+        id="active-user"
+        value={activeUserId}
+        onChange={(e) => onSelectUser(e.target.value)}
+        aria-label="Perfil Steam ativo"
+        className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-bold text-[var(--text)]"
+      >
+        {users.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name} · {u.steamId}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={onOpenProfiles}
+        className="shrink-0 rounded-xl bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold text-[var(--text)]"
+      >
+        Perfis
+      </button>
+    </div>
+  );
+}
+
+/** Password form shown when the dashboard needs a Steam API key. */
+function ApiKeyForm({
+  onSaved,
+}: {
+  onSaved: (apiKey: string) => void;
+}) {
+  const [apiKey, setApiKey] = useState("");
+  const [error, setError] = useState("");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!apiKey.trim()) {
+      setError("Cola sua chave da API da Steam.");
+      return;
+    }
+    setError("");
+    onSaved(apiKey.trim());
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <label htmlFor="profile-key" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
+          Chave da API da Steam
+        </label>
+        <input
+          id="profile-key"
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder="Cola a chave aqui"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 font-mono text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+        />
+        <p className="mt-1.5 text-sm text-[var(--dim)]">
+          Cria grátis em{" "}
+          <a
+            href="https://steamcommunity.com/dev/apikey"
+            target="_blank"
+            rel="noreferrer"
+            className="font-bold text-[var(--accent)] underline"
+          >
+            steamcommunity.com/dev/apikey
+          </a>{" "}
+          logado na sua conta. A chave fica salva só no seu navegador, junto com este perfil.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-500">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)]"
+      >
+        Salvar chave e conectar
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Shown when the Steam dashboard can't load for lack of (or an invalid)
+ * API key. The Deadlock stats below need no Steam key, so they keep
+ * working on this screen.
+ */
+function KeyNeededScreen({
+  user,
+  error,
+  onKeySaved,
+  onRetry,
+  onOpenCompare,
+  setNotice,
+  topBar,
+}: {
+  user: SteamUser;
+  error: Error;
+  onKeySaved: (apiKey: string) => void;
+  onRetry: () => void;
+  onOpenCompare: () => void;
+  setNotice: (text: string) => void;
+  topBar: ReactNode;
+}) {
+  const deadlock = useDeadlockStats(true, user.steamId);
+  const invalid = error instanceof ApiError && error.code === "invalid_api_key";
+  return (
+    <div className="min-h-screen bg-[var(--bg)]">
+      <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+        {topBar}
+        <h1 className="mt-6 text-2xl font-black leading-tight text-[var(--text)]">
+          {invalid ? "Chave da Steam inválida" : "Falta a chave da API da Steam"}
+        </h1>
+        <p className="mt-2 text-[var(--dim)]">
+          {invalid
+            ? `A chave salva pro perfil ${user.name} não foi aceita pela Steam. Cola uma chave válida abaixo pra conectar de novo.`
+            : "O servidor não tem chave da Steam configurada, então cada perfil precisa da sua. Cola a chave do perfil abaixo pra conectar."}
+        </p>
+        <div className="mt-5 rounded-3xl bg-[var(--surface)] p-5">
+          <ApiKeyForm onSaved={onKeySaved} />
+        </div>
+        <p className="mt-4 text-sm text-[var(--dim)]">
+          Depois de conectar a chave, aparecem as abas Monitor, Card, Biblioteca e
+          Conquistas — o card precisa dos jogos e das horas da Steam pra ser gerado.
+          Comparar perfis já funciona sem chave pros stats de Deadlock.
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-4 w-full rounded-xl bg-[var(--surface)] px-5 py-3 font-extrabold text-[var(--text)]"
+        >
+          Tentar de novo
+        </button>
+        <button
+          type="button"
+          onClick={onOpenCompare}
+          className="mt-2 w-full rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+        >
+          Comparar perfis
+        </button>
+        <section aria-label="Stats do Deadlock" className="mt-6 rounded-3xl bg-[var(--surface)] p-5">
+          <h2 className="mb-1 font-extrabold text-[var(--text)]">
+            Deadlock de {user.name} — sem chave, funciona
+          </h2>
+          <p className="mb-3 text-sm text-[var(--dim)]">
+            Os stats do Deadlock vêm da API comunitária e não precisam da chave da Steam.
+          </p>
+          <DeadlockSection
+            stats={deadlock.data}
+            pending={deadlock.isPending}
+            setNotice={setNotice}
+          />
+        </section>
+      </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// App shell
+// ---------------------------------------------------------------------------
+
+export function App() {
+  const queryClient = useQueryClient();
+  const [users, setUsers] = useState<SteamUser[]>(loadUsers);
+  const [activeUserId, setActiveUserId] = useState<string>(() => loadActiveUserId(users));
+  const activeUser = users.find((u) => u.id === activeUserId) ?? users[0] ?? DEFAULT_USER;
+  const [tab, setTab] = useState<Tab>("monitor");
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [selectedAppid, setSelectedAppid] = useState<number | null>(null);
+  const [detailAppid, setDetailAppid] = useState<number | null>(null);
+  const [profilesOpen, setProfilesOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [snapshots, setSnapshots] = useState<DashboardSnapshot[]>(() =>
+    loadDailySnapshots(activeUser.steamId),
+  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    } catch {
+      // storage unavailable: users live for this session only
+    }
+  }, [users]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_USER_KEY, activeUser.id);
+    } catch {
+      // ignore
+    }
+  }, [activeUser.id]);
+
+  // Switching user resets the game selection (another library) and loads
+  // that user's own daily history.
+  useEffect(() => {
+    setSelectedAppid(null);
+    setDetailAppid(null);
+    setSnapshots(loadDailySnapshots(activeUser.steamId));
+  }, [activeUser.id]);
+
+  const dashboardQuery = useQuery({
+    queryKey: ["dashboard", activeUser.steamId],
+    queryFn: () => getDashboard({ steamId: activeUser.steamId, apiKey: activeUser.apiKey }),
+    // Poll only once the dashboard loads: with no key the query errors,
+    // and React Query resets an empty query to 'pending' on every
+    // background refetch — which used to flash the full-screen loading
+    // view every 60s. Same for refetch on window focus.
+    refetchInterval: (data) => (data ? 60 * 1000 : false),
+    refetchOnWindowFocus: false,
+  });
+
+  // The loading view only shows before the first settle: a background
+  // refetch must never bring it back (see the refetchInterval note).
+  const [dashboardSettled, setDashboardSettled] = useState(false);
+  // During a refetch with no data yet the error is cleared; reuse the
+  // last settled error so the screen never flashes to the wrong one.
+  const lastDashboardErrorRef = useRef<Error | null>(null);
+  useEffect(() => {
+    if (dashboardQuery.isSuccess || dashboardQuery.isError) setDashboardSettled(true);
+  }, [dashboardQuery.isSuccess, dashboardQuery.isError]);
+  useEffect(() => {
+    if (dashboardQuery.error) lastDashboardErrorRef.current = dashboardQuery.error;
+  }, [dashboardQuery.error]);
+
+  const topBar = (
+    <TopBar
+      users={users}
+      activeUserId={activeUser.id}
+      onSelectUser={setActiveUserId}
+      onOpenProfiles={() => setProfilesOpen(true)}
+    />
+  );
+
+  // Daily history lives in localStorage (the server keeps none): record
+  // today's snapshot on every successful dashboard load, and keep the
+  // active user's display name in sync with the Steam profile.
+  useEffect(() => {
+    const d = dashboardQuery.data;
+    if (!d?.profile) return;
+    const personaName = d.profile.personaName;
+    if (personaName && personaName !== activeUser.name) {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === activeUser.id ? { ...u, name: personaName } : u)),
+      );
+    }
+    if (!d.isPrivate) setSnapshots(recordDailySnapshot(d));
+    // Only the fresh dashboard data should retrigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashboardQuery.data]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const refresh = useMutation({
+    mutationFn: () =>
+      refreshSteam({ steamId: activeUser.steamId, apiKey: activeUser.apiKey }),
+    onError: () => setNotice("Não consegui atualizar agora — tenta de novo em instantes."),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["dashboard", activeUser.steamId] }),
+  });
+
+  function addUser(user: SteamUser) {
+    setUsers((prev) => {
+      const exists = prev.some((u) => u.steamId === user.steamId);
+      return exists
+        ? prev.map((u) => (u.steamId === user.steamId ? user : u))
+        : [...prev, user];
+    });
+    setActiveUserId(user.id);
+    setProfilesOpen(false);
+  }
+
+  function removeUser(id: string) {
+    if (users.length <= 1) {
+      setNotice("Mantém pelo menos um perfil na lista.");
+      return;
+    }
+    const remaining = users.filter((u) => u.id !== id);
+    setUsers(remaining);
+    if (id === activeUserId && remaining[0]) setActiveUserId(remaining[0].id);
+    setNotice("Perfil removido da lista.");
+  }
+
+  function saveApiKey(apiKey: string) {
+    setUsers((prev) =>
+      prev.map((u) => (u.id === activeUser.id ? { ...u, apiKey } : u)),
+    );
+    void queryClient.invalidateQueries({ queryKey: ["dashboard", activeUser.steamId] });
+  }
+
+  // The server returns snapshots: [] — the history comes from
+  // localStorage (see recordDailySnapshot in ./api).
+  const dashboard = dashboardQuery.data
+    ? {
+        ...dashboardQuery.data,
+        snapshots,
+        daily: snapshots,
+      }
+    : undefined;
+
+  const toast = notice ? (
+    <div
+      role="status"
+      className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-[#101c2c] px-4 py-3.5 pb-safe text-sm font-semibold text-white shadow-2xl"
+    >
+      {notice}
+    </div>
+  ) : null;
+
+  if (compareOpen) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-6">
+          {topBar}
+          <CompareView
+            users={users}
+            onOpenProfiles={() => setProfilesOpen(true)}
+            onClose={() => setCompareOpen(false)}
+            setNotice={setNotice}
+          />
+        </main>
+        {profilesOpen && (
+          <ProfilesModal
+            users={users}
+            activeUserId={activeUser.id}
+            onSwitch={(id) => setActiveUserId(id)}
+            onRemove={removeUser}
+            onAdded={addUser}
+            onClose={() => setProfilesOpen(false)}
+            setNotice={setNotice}
+          />
+        )}
+        {toast}
+      </div>
+    );
+  }
+
+  if (dashboardQuery.isPending && !dashboardSettled) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+          {topBar}
+          <p className="mt-16 text-center text-[var(--dim)]">
+            Carregando o perfil de {activeUser.name}…
+          </p>
+        </main>
+        {toast}
+      </div>
+    );
+  }
+
+  if (!dashboard) {
+    const err = dashboardQuery.error ?? lastDashboardErrorRef.current;
+    if (
+      err instanceof ApiError &&
+      (err.code === "missing_api_key" || err.code === "invalid_api_key")
+    ) {
+      return (
+        <>
+          <KeyNeededScreen
+            user={activeUser}
+            error={err}
+            onKeySaved={saveApiKey}
+            onRetry={() => void dashboardQuery.refetch()}
+            onOpenCompare={() => setCompareOpen(true)}
+            setNotice={setNotice}
+            topBar={topBar}
+          />
+          {profilesOpen && (
+            <ProfilesModal
+              users={users}
+              activeUserId={activeUser.id}
+              onSwitch={(id) => setActiveUserId(id)}
+              onRemove={removeUser}
+              onAdded={addUser}
+              onClose={() => setProfilesOpen(false)}
+              setNotice={setNotice}
+            />
+          )}
+          {toast}
+        </>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+          {topBar}
+          <h1 className="mt-16 text-center text-xl font-extrabold text-[var(--text)]">
+            Não consegui carregar o monitor
+          </h1>
+          <p className="mt-2 text-center text-[var(--dim)]">
+            {err instanceof Error ? err.message : "Algo falhou ao abrir o app."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void dashboardQuery.refetch()}
+            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+          >
+            Tentar de novo
+          </button>
+        </main>
+        {toast}
+      </div>
+    );
+  }
+
+  if (!dashboard.profile) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+          {topBar}
+          <h1 className="mt-16 text-center text-xl font-extrabold text-[var(--text)]">
+            Não consegui ler este perfil
+          </h1>
+          <p className="mt-2 text-center text-[var(--dim)]">
+            A Steam não devolveu os dados do perfil {activeUser.name} ({activeUser.steamId}).
+            Confere o perfil ou tenta outro.
+          </p>
+          <button
+            type="button"
+            onClick={() => setProfilesOpen(true)}
+            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+          >
+            Trocar de perfil
+          </button>
+        </main>
+        {profilesOpen && (
+          <ProfilesModal
+            users={users}
+            activeUserId={activeUser.id}
+            onSwitch={(id) => setActiveUserId(id)}
+            onRemove={removeUser}
+            onAdded={addUser}
+            onClose={() => setProfilesOpen(false)}
+            setNotice={setNotice}
+          />
+        )}
+        {toast}
+      </div>
+    );
+  }
+
+  const profile = dashboard.profile;
+  const selectedGame =
+    dashboard.games.find((g) => g.appid === selectedAppid) ?? featuredGame(dashboard);
+  const detailGame = dashboard.games.find((g) => g.appid === detailAppid) ?? null;
+
+  function generateCard(game: Game) {
+    setSelectedAppid(game.appid);
+    setDetailAppid(null);
+    setTab("card");
+    window.scrollTo({ top: 0 });
+  }
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "monitor", label: "Monitor" },
+    { id: "card", label: "Card" },
+    { id: "biblioteca", label: "Biblioteca" },
+    { id: "conquistas", label: "Conquistas" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)]">
+      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-6">
+        {topBar}
+        {/* Profile header */}
+        <header className="mt-4 flex items-center gap-3">
+          {profile.avatarUrl ? (
+            <img
+              src={profile.avatarUrl}
+              alt={`Avatar de ${profile.personaName}`}
+              className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-[var(--accent)]"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface-2)] font-mono text-2xl font-bold text-[var(--dim)]">
+              {profile.personaName.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl font-black leading-tight text-[var(--text)]">
+              {profile.personaName}
+            </h1>
+            {(profile.country || profile.timeCreated) && (
+              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+                {[
+                  profile.country,
+                  profile.timeCreated ? `conta desde ${formatDate(profile.timeCreated)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => refresh.mutate()}
+            disabled={refresh.isPending}
+            aria-label="Atualizar dados da Steam"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] disabled:opacity-60"
+          >
+            <span className={refresh.isPending ? "animate-spin" : ""}>
+              <Icon path={ICONS.refresh} />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setProfilesOpen(true)}
+            aria-label="Perfis Steam"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)]"
+          >
+            <Icon path={ICONS.gear} />
+          </button>
+        </header>
+
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="font-mono text-xs text-[var(--dim)]">
+            {refresh.isPending || dashboardQuery.isFetching
+              ? "Atualizando com a Steam…"
+              : dashboard.status.asOf
+                ? `Atualizado ${formatClock(dashboard.status.asOf)}`
+                : ""}
+            {dashboard.status.error ? ` · ${dashboard.status.error}` : ""}
+          </p>
+          {profile.profileUrl && (
+            <a
+              href={profile.profileUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-xs font-bold text-[var(--accent)] underline"
+            >
+              ver perfil na Steam
+            </a>
+          )}
+        </div>
+
+        {dashboard.isPrivate && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl bg-amber-500/15 px-4 py-3 text-sm font-semibold text-[var(--amber)]"
+          >
+            Perfil ou biblioteca não públicos — a Steam não liberou os jogos e as horas deste
+            perfil. Deixa o perfil e os &ldquo;Detalhes do jogo&rdquo; públicos nas
+            configurações de privacidade da Steam.
+          </p>
+        )}
+
+        {/* Tabs */}
+        <nav aria-label="Seções do monitor" className="mt-5 grid grid-cols-5 gap-1 rounded-2xl bg-[var(--surface)] p-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              aria-pressed={tab === t.id}
+              className={`rounded-xl px-1 py-3 text-xs font-extrabold sm:px-3 sm:text-sm ${
+                tab === t.id
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "text-[var(--dim)]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            className="rounded-xl px-1 py-3 text-xs font-extrabold text-[var(--dim)] sm:px-3 sm:text-sm"
+          >
+            Comparar
+          </button>
+        </nav>
+
+        <div className="mt-6">
+          {tab === "monitor" && (
+            <MonitorTab
+              dashboard={dashboard}
+              onGenerateCard={generateCard}
+              onOpenGame={(g) => setDetailAppid(g.appid)}
+            />
+          )}
+          {tab === "card" &&
+            (selectedGame ? (
+              <CardTab
+                dashboard={dashboard}
+                game={selectedGame}
+                onSelectGame={setSelectedAppid}
+                setNotice={setNotice}
+                steamId={activeUser.steamId}
+                apiKey={activeUser.apiKey}
+              />
+            ) : (
+              <p className="rounded-2xl bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
+                Nenhum jogo na biblioteca pra gerar card ainda.
+              </p>
+            ))}
+          {tab === "biblioteca" && (
+            <LibraryTab
+              dashboard={dashboard}
+              onOpenGame={(g) => setDetailAppid(g.appid)}
+            />
+          )}
+          {tab === "conquistas" && (
+            <AchievementHub
+              dashboard={dashboard}
+              steamId={activeUser.steamId}
+              apiKey={activeUser.apiKey}
+              setNotice={setNotice}
+            />
+          )}
+        </div>
+      </main>
+
+      {detailGame && (
+        <GameDetail
+          game={detailGame}
+          dashboard={dashboard}
+          onClose={() => setDetailAppid(null)}
+          onGenerateCard={generateCard}
+          setNotice={setNotice}
+          steamId={activeUser.steamId}
+          apiKey={activeUser.apiKey}
+        />
+      )}
+      {profilesOpen && (
+        <ProfilesModal
+          users={users}
+          activeUserId={activeUser.id}
+          onSwitch={(id) => setActiveUserId(id)}
+          onRemove={removeUser}
+          onAdded={addUser}
+          onClose={() => setProfilesOpen(false)}
+          setNotice={setNotice}
+        />
+      )}
+      {toast}
+    </div>
+  );
+}
