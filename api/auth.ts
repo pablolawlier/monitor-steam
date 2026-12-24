@@ -21,7 +21,7 @@ import {
   kvSAdd,
   kvSMembers,
   kvSet,
-} from "./kv.js";
+} from "../server/kv.js";
 import {
   ADMIN_CLAIM_KEY,
   AuthApiError,
@@ -51,7 +51,7 @@ import {
   type PublicUser,
   type SteamProfileRef,
   type SyncedProfiles,
-} from "./authlib.js";
+} from "../server/authlib.js";
 
 // ---------------------------------------------------------------------------
 // Tipos mínimos da Vercel (sem @vercel/node — igual a api/steam.ts).

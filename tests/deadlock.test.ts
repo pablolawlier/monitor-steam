@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import handler from "../api/deadlock.js";
-import { createSession, userKey } from "../api/authlib.js";
+import { createSession, userKey } from "../server/authlib.js";
 
 // Real handler, with a fake Upstash and a fake community API behind fetch.
 const ACCOUNT = 1000;
@@ -41,6 +41,10 @@ function community(path: string): Response {
   if (path.startsWith(`/v1/players/${ACCOUNT}/hero-stats`)) {
     return ok([{ hero_id: 1, matches_played: 2, wins: 1, kills: 10, deaths: 2, assists: 4 }]);
   }
+  if (path.startsWith(`/v1/players/${ACCOUNT}/match-history`)) {
+    const base = { hero_id: 1, start_time: 1794000000, game_mode: 1, match_mode: 1, match_result: 0, player_team: 0 };
+    return ok([{ ...base, match_id: 2 }, { ...base, match_id: 1, player_team: 1 }, { ...base, match_id: 3, game_mode: 4 }]);
+  }
   if (path.startsWith("/v1/matches/metadata")) return ok([match(2, true), match(1, false)]);
   if (path.startsWith("/v1/assets/items/by-type/upgrade")) {
     return ok([
@@ -48,7 +52,7 @@ function community(path: string): Response {
       { id: 11, name: "Rapid Recharge", item_slot_type: "spirit", item_tier: 3 },
     ]);
   }
-  if (path.startsWith("/v1/assets/heroes/1")) return ok({ id: 1, name: "Infernus", images: {} });
+  if (path.startsWith("/v1/assets/heroes")) return ok([{ id: 1, name: "Infernus", images: {} }]);
   return new Response("{}", { status: 404 });
 }
 

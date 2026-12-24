@@ -2,7 +2,8 @@
 //
 // Vercel Serverless Function (Node runtime, TypeScript, zero runtime
 // dependencies — only native fetch). POST /api/steam with a JSON body
-// `{ op, ... }`. No database, no cache: every call reads live from Steam.
+// `{ op, ... }`. Hours, profile and achievements are always read live; only
+// store metadata (genres, description…) is cached, for days.
 //
 // Key resolution (in this order): `apiKey` from the request body, then
 // `process.env.STEAM_API_KEY`. The key is NEVER logged and NEVER returned
@@ -31,46 +32,21 @@ const STORE_API = "https://store.steampowered.com/api/appdetails";
 
 // O app inteiro fica atrás do login: sem sessão aprovada, nem o
 // dashboard nem o resolve respondem (ver docs/AUTH-ARCHITECTURE.md).
-import { AuthApiError, requireSession } from "./authlib.js";
+import { AuthApiError, requireSession } from "../server/authlib.js";
 
-// ---------------------------------------------------------------------------
-// Minimal Vercel Node-runtime request/response types (no @vercel/node dep).
-// ---------------------------------------------------------------------------
-
-interface VercelRequest {
-  method?: string;
-  body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
-  headers?: Record<string, string | string[] | undefined>;
-}
-
-interface VercelResponse {
-  status(code: number): VercelResponse;
-  json(body: unknown): void;
-  setHeader(name: string, value: string): void;
-}
-
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
-class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+import {
+  ApiError,
+  isTimeoutError,
+  mapLimit,
+  timeoutSignal,
+  type VercelRequest,
+  type VercelResponse,
+} from "../server/http.js";
+import { recordHours } from "../server/history.js";
+import { remember } from "../server/responseCache.js";
 
 function badRequest(code: string, message: string): ApiError {
   return new ApiError(400, code, message);
-}
-
-/** Timeout guard so one slow upstream call can't hang the function. */
-function timeoutSignal(ms: number): AbortSignal {
-  return AbortSignal.timeout(ms);
 }
 
 // ---------------------------------------------------------------------------
@@ -125,25 +101,6 @@ async function steamGet(
     );
   }
   return (await res.json()) as Record<string, unknown>;
-}
-
-async function mapLimit<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = new Array(items.length) as R[];
-  let next = 0;
-  async function worker(): Promise<void> {
-    while (next < items.length) {
-      const i = next++;
-      const item = items[i];
-      if (item === undefined) continue;
-      results[i] = await fn(item, i);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }
 
 // ---------------------------------------------------------------------------
@@ -316,12 +273,57 @@ interface DashboardResponse {
     updatedAt: string;
   } | null;
   games: DashboardGame[];
-  /** Daily history. Always [] here: no server DB — the client accumulates
-   *  one snapshot per day in localStorage (see docs/API-CONTRACT.md). */
+  /** Daily history kept in Redis (server/history.ts), one entry per day. */
   snapshots: DashboardSnapshot[];
   /** Alias of `snapshots` (same content), kept for the standalone contract. */
   daily: DashboardSnapshot[];
   status: RefreshStatus;
+}
+
+type StoreMeta = Pick<
+  DashboardGame,
+  "genres" | "shortDescription" | "metacritic" | "releaseDate" | "isFree"
+>;
+
+/** Store page details, kept for 7 days; null when the store has none. */
+async function storeMeta(appid: number): Promise<StoreMeta | null> {
+  try {
+    const kept = await remember(`store:${appid}`, 7 * 24 * 60 * 60, async () => {
+      const res = await fetch(`${STORE_API}?appids=${appid}&l=portuguese&cc=BR`, {
+        signal: timeoutSignal(15000),
+      });
+      if (!res.ok) throw new Error(`Loja da Steam: erro ${res.status}`);
+      const json = (await res.json()) as Record<
+        string,
+        {
+          success?: boolean;
+          data?: {
+            genres?: { description?: string }[];
+            short_description?: string;
+            metacritic?: { score?: number };
+            release_date?: { date?: string };
+            is_free?: boolean;
+          };
+        }
+      >;
+      const d = json[String(appid)]?.data;
+      // "No page" is a stable answer too, so it is kept as well.
+      return {
+        meta: d
+          ? {
+              genres: (d.genres ?? []).map((x) => x.description).filter((x): x is string => Boolean(x)),
+              shortDescription: d.short_description ?? null,
+              metacritic: d.metacritic?.score ?? null,
+              releaseDate: d.release_date?.date ?? null,
+              isFree: d.is_free ?? null,
+            }
+          : null,
+      };
+    });
+    return kept.meta;
+  } catch {
+    return null; // metadata is enrichment only
+  }
 }
 
 async function handleDashboard(body: Record<string, unknown>): Promise<DashboardResponse> {
@@ -428,40 +430,18 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Dashboard
     .slice()
     .sort((a, b) => b.playtime2weeks - a.playtime2weeks || b.playtimeForever - a.playtimeForever)
     .slice(0, 24);
-  await mapLimit(needMeta, 4, async (g) => {
-    try {
-      const res = await fetch(
-        `${STORE_API}?appids=${g.appid}&l=portuguese&cc=BR`,
-        { signal: timeoutSignal(15000) },
-      );
-      if (!res.ok) return;
-      const json = (await res.json()) as Record<
-        string,
-        {
-          success?: boolean;
-          data?: {
-            genres?: { description?: string }[];
-            short_description?: string;
-            metacritic?: { score?: number };
-            release_date?: { date?: string };
-            is_free?: boolean;
-          };
-        }
-      >;
-      const entry = json[String(g.appid)];
-      if (!entry?.success || !entry.data) return;
-      const d = entry.data;
-      g.genres = (d.genres ?? [])
-        .map((x) => x.description)
-        .filter((x): x is string => Boolean(x));
-      g.shortDescription = d.short_description ?? null;
-      g.metacritic = d.metacritic?.score ?? null;
-      g.releaseDate = d.release_date?.date ?? null;
-      g.isFree = d.is_free === undefined ? null : d.is_free ? true : false;
-    } catch {
-      // metadata is enrichment only
-    }
+  await mapLimit(needMeta, 6, async (g) => {
+    const meta = await storeMeta(g.appid);
+    if (meta) Object.assign(g, meta);
   });
+
+  // The day's hours, kept on the server so every device sees the same history.
+  const daily = await recordHours(steamId, {
+    totalMinutes: games.reduce((sum, g) => sum + g.playtimeForever, 0),
+    minutes2weeks: games.reduce((sum, g) => sum + g.playtime2weeks, 0),
+    gameCount: games.length,
+    level,
+  }).catch(() => []);
 
   return {
     configured: true,
@@ -469,8 +449,8 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Dashboard
     isPrivate: false,
     profile,
     games,
-    snapshots: [],
-    daily: [],
+    snapshots: daily,
+    daily,
     status: freshStatus(nowIso),
   };
 }
@@ -1001,7 +981,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     // AbortError (timeout) and anything unexpected: never leak details
     // (and never the key) — generic message, upstream-style status.
-    const isTimeout = e instanceof Error && e.name === "AbortError";
+    const isTimeout = isTimeoutError(e);
     res.status(isTimeout ? 504 : 500).json({
       error: {
         code: isTimeout ? "upstream_timeout" : "internal_error",

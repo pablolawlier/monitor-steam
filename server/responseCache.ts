@@ -1,4 +1,4 @@
-// Monitor Steam — cache das respostas do Deadlock no Redis.
+// Monitor Steam — cache das respostas externas no Redis.
 //
 // Substitui o cache público do edge da Vercel (`s-maxage`), que tinha dois
 // problemas: era consultado ANTES do login (a CDN ignora o cookie) e
@@ -8,7 +8,7 @@
 // Fora de `api/` de propósito: todo arquivo lá vira um endpoint público.
 
 import { gunzipSync, gzipSync } from "node:zlib";
-import { kvGet, kvSet } from "../api/kv.js";
+import { kvGet, kvSet } from "./kv.js";
 
 /**
  * - `complete`: grava no cache.
@@ -19,10 +19,10 @@ import { kvGet, kvSet } from "../api/kv.js";
 export type Quality = "complete" | "usable" | "failed";
 
 /** Por quanto tempo a última cópia boa fica disponível para cobrir falhas. */
-const KEEP_SECONDS = 7 * 24 * 60 * 60;
+const KEEP_SECONDS = 8 * 24 * 60 * 60;
 /** Teto do valor gravado (base64), para nunca esbarrar no limite do Redis. */
 const MAX_VALUE_CHARS = 900_000;
-const PREFIX = "mscache:deadlock:v1:";
+const PREFIX = "mscache:v2:";
 
 interface Entry<T> {
   savedAt: number;
@@ -66,4 +66,19 @@ export async function cached<T extends { error: string | null }>(options: {
   // `updatedAt` continua o da cópia, e `error` conta que a atualização falhou.
   if (quality === "failed" && entry) return { ...entry.data, error: data.error };
   return data;
+}
+
+/** Valor auxiliar (catálogos, temporada…): guarda por `seconds` e, se a
+ *  atualização falhar, usa a última cópia. Sem cópia, propaga o erro. */
+export async function remember<T>(key: string, seconds: number, load: () => Promise<T>): Promise<T> {
+  const entry = await read<T>(key);
+  if (entry && Date.now() - entry.savedAt < seconds * 1000) return entry.data;
+  try {
+    const data = await load();
+    await write(key, { savedAt: Date.now(), data });
+    return data;
+  } catch (e) {
+    if (entry) return entry.data;
+    throw e;
+  }
 }
