@@ -1,0 +1,106 @@
+// Meta: todos os heróis no recorte escolhido, com tendência e os seus números.
+
+import { useMemo, useState } from "react";
+import { Link } from "../router";
+import { Sparkline } from "./charts";
+import { byHero, filterMatches } from "./playerStats";
+import { Choice, Message, MetaFilterBar, Panel, Portrait, count, heroPath, pct } from "./parts";
+import { useHeroRoster, useMetaFilter, usePlayer, useTrends } from "./queries";
+
+const SORTS = [["vitoria", "Mais vitórias"], ["escolha", "Mais escolhidos"], ["ban", "Mais banidos"], ["alta", "Em alta"], ["voce", "Mais jogados por você"]] as const;
+type Sort = (typeof SORTS)[number][0];
+
+export function MetaTable({ steamId }: { steamId: string }) {
+  const filter = useMetaFilter();
+  const rosterQuery = useHeroRoster(filter);
+  const trends = useTrends().data;
+  const player = usePlayer(steamId).data;
+  const [sort, setSort] = useState<Sort>("vitoria");
+  const roster = rosterQuery.data;
+
+  const rows = useMemo(() => {
+    const trendBy = new Map(trends?.heroes.map((h) => [h.heroId, h.winRate]));
+    const mineBy = new Map(
+      player?.available ? byHero(filterMatches(player.matches, player.season.start, "todas")).map((h) => [h.heroId, h]) : [],
+    );
+    const list = (roster?.heroes ?? []).map((hero) => {
+      const trend = trendBy.get(hero.heroId) ?? [];
+      const last = trend[trend.length - 1];
+      const previous = trend[trend.length - 2];
+      return { hero, trend, change: last != null && previous != null ? last - previous : null, mine: mineBy.get(hero.heroId) };
+    });
+    const by: Record<Sort, (r: (typeof list)[number]) => number> = {
+      vitoria: (r) => r.hero.winRate,
+      escolha: (r) => r.hero.pickRate,
+      ban: (r) => r.hero.banRate ?? 0,
+      alta: (r) => r.change ?? -1,
+      voce: (r) => r.mine?.matches ?? 0,
+    };
+    return list.sort((a, b) => by[sort](b) - by[sort](a));
+  }, [roster, trends, player, sort]);
+
+  // Forte no meta e já provado nas mãos da pessoa (10+ partidas).
+  const picks = rows
+    .filter((r) => r.hero.winRate >= 0.5 && (r.mine?.matches ?? 0) >= 10 && (r.mine?.winRate ?? 0) >= 0.5)
+    .sort((a, b) => (b.mine!.winRate + b.hero.winRate) - (a.mine!.winRate + a.hero.winRate))
+    .slice(0, 3);
+
+  return (
+    <div className="space-y-4">
+      <MetaFilterBar />
+      {picks.length > 0 && (
+        <Panel title="Boas escolhas para você agora" note="Heróis acima de 50% no recorte e também nas suas partidas da temporada (mínimo de 10).">
+          <ul className="grid gap-2 sm:grid-cols-3">
+            {picks.map(({ hero, mine }) => (
+              <li key={hero.heroId}>
+                <Link to={heroPath(hero)} className="flex items-center gap-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5 hover:bg-[var(--border)]">
+                  <Portrait url={hero.iconUrl} name={hero.name} />
+                  <span className="text-sm font-bold text-[var(--text)]">{hero.name}<span className="block text-xs font-semibold text-[var(--dim)]">você {pct(mine!.winRate)} · geral {pct(hero.winRate)}</span></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <Panel
+        title="Heróis no recorte"
+        note={roster?.available ? `Desde ${new Date(roster.windowStart ?? 0).toLocaleDateString("pt-BR")}. A tendência mostra as vitórias por semana da temporada, em todos os ranks.` : undefined}
+        right={<Choice label="Ordenar" value={sort} options={SORTS} onChange={setSort} />}
+      >
+        {rosterQuery.isPending ? <Message>Buscando os números…</Message> : !roster?.available ? <Message>{roster?.error ?? "Não consegui buscar os números agora."}</Message> : (
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <table className="w-full text-sm">
+              <thead className="text-xs text-[var(--dim)]">
+                <tr className="text-right">
+                  <th className="pb-2 text-left font-semibold">Herói</th>
+                  <th className="pb-2 pl-3 font-semibold">Vitórias</th>
+                  <th className="pb-2 pl-3 font-semibold">Escolha</th>
+                  <th className="hidden pb-2 pl-3 font-semibold sm:table-cell">Ban</th>
+                  <th className="hidden pb-2 pl-3 font-semibold sm:table-cell">Tendência</th>
+                  <th className="pb-2 pl-3 font-semibold">Você</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ hero, trend, change, mine }) => (
+                  <tr key={hero.heroId} className="border-t border-[var(--border)] text-right text-[var(--text)]">
+                    <th scope="row" className="py-1.5 text-left font-bold">
+                      <Link to={heroPath(hero)} className="flex min-h-9 items-center gap-2 hover:underline"><Portrait url={hero.iconUrl} name={hero.name} size="h-8 w-8" />{hero.name}</Link>
+                    </th>
+                    <td className="pl-3 font-bold">{pct(hero.winRate)}{hero.matches < 1000 && <span className="block text-xs font-normal text-[var(--dim)]">só {count(hero.matches)}</span>}</td>
+                    <td className="pl-3 text-[var(--dim)]">{pct(hero.pickRate)}</td>
+                    <td className="hidden pl-3 text-[var(--dim)] sm:table-cell">{hero.banRate === null ? "—" : pct(hero.banRate)}</td>
+                    <td className="hidden whitespace-nowrap pl-3 text-[var(--dim)] sm:table-cell">
+                      <Sparkline values={trend} />
+                      <span className="ml-2 inline-block w-20 text-xs">{change === null ? "—" : `${change >= 0 ? "▲" : "▼"} ${(Math.abs(change) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`}</span>
+                    </td>
+                    <td className="pl-3">{mine ? <>{pct(mine.winRate)}<span className="block text-xs text-[var(--dim)]">{mine.matches} part.</span></> : <span className="text-[var(--dim)]">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}

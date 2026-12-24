@@ -34,7 +34,7 @@ chave da Steam).
   `KV_URL`, `REDIS_URL` e `KV_REST_API_READ_ONLY_TOKEN`.
 - O código aceita também `UPSTASH_REDIS_REST_URL` /
   `UPSTASH_REDIS_REST_TOKEN` (nomes do Upstash direto) como fallback —
-  ver `api/kv.ts` (`kvConfig()`).
+  ver `server/kv.ts` (`kvConfig()`).
 - O acesso é por HTTPS (`POST <url>` com o comando em JSON, `Bearer`
   token), sem SDK e sem TCP — o único jeito que funciona bem em
   Serverless Functions, e o mesmo estilo do resto de `api/` (que já
@@ -144,11 +144,13 @@ criada depois também, mas aí só protege cadastros futuros.
 | `msauth:meta:admin-id` | string | id do primeiro admin (reserva atômica via `SET NX`) |
 | `msauth:session:<token>` | string (JSON, TTL 30 dias) | `{ userId, createdAt, expiresAt }` |
 | `msauth:profiles:<userId>` | string (JSON) | `{ profiles: [{id, name, steamId}], activeId, updatedAt }` |
+| `msauth:reset:<sha256(token)>` | string (TTL 1 h) | `<id>` — link de nova senha, uso único |
+| `msauth:alerts:<userId>` | string (JSON) | webhook do Discord e avisos ligados |
 | `msauth:rl:login:ip:<ip>` | contador (TTL 15 min) | tentativas de login por IP |
 | `msauth:rl:login:email:<sha256(email)>` | contador (TTL 15 min) | tentativas de login por e-mail |
 | `msauth:rl:register:ip:<ip>` | contador (TTL 1 h) | cadastros por IP |
 
-`AuthUser` (em `api/authlib.ts` — o cliente só recebe `PublicUser`,
+`AuthUser` (em `server/authlib.ts` — o cliente só recebe `PublicUser`,
 que é o mesmo registro **sem** `passwordHash`):
 
 ```ts
@@ -164,12 +166,13 @@ interface AuthUser {
   approvedAt: string | null;
   approvedBy: string | null; // id do admin que aprovou
   lastLoginAt: string | null;
+  sessionsValidAfter?: string; // sessões mais antigas não valem mais
 }
 ```
 
 ### 3.2 Senhas — scrypt, sem dependência
 
-- `hashPassword()` / `verifyPassword()` em `api/authlib.ts`, com
+- `hashPassword()` / `verifyPassword()` em `server/authlib.ts`, com
   `node:crypto` (nativo — `bcrypt`/`argon2` exigiriam binding nativo,
   ruim em serverless; `scrypt` é o KDF embutido no Node).
 - Parâmetros: `N=16384, r=8, p=1`, chave derivada de 64 bytes, salt
@@ -191,7 +194,7 @@ interface AuthUser {
   token vai só no cookie:
   `ms_session=<token>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`
   (helpers `sessionCookieHeader()` / `clearSessionCookieHeader()` /
-  `readSessionToken()` em `api/authlib.ts`).
+  `readSessionToken()` em `server/authlib.ts`).
 - **Não há JWT e não há segredo de assinatura** — o token é opaco e
   o estado vive no Redis. Isso elimina a necessidade de qualquer
   variável `AUTH_SECRET`.
@@ -234,12 +237,10 @@ interface AuthUser {
   admin responde `400 last_admin`.
 - Não há "excluir conta" na v1 (rejeitar basta; exclusão é
   destrutiva e irreversível — fica para depois, se ele pedir).
-- Não há recuperação de senha na v1 (não há e-mail transacional no
-  projeto). Se alguém esquecer a senha, o admin rejeita a conta e a
-  pessoa se cadastra de novo. Registrar isso na doc do painel para
-  o Pablo não estranhar.
+- Senha esquecida (desde 24/12/2026): o admin gera um link de uso único, ver
+  `create-reset` / `reset-password` em `API-CONTRACT.md`.
 
-### 3.5 Rate limiting (em `api/authlib.ts`, `checkRateLimit()`)
+### 3.5 Rate limiting (em `server/authlib.ts`, `checkRateLimit()`)
 
 - Login por IP: **10 tentativas / 15 min**; login por e-mail: **5 /
   15 min** (trava força bruta contra uma conta sem travar a conta
@@ -273,7 +274,7 @@ Segue o padrão do projeto (`POST /api/steam` com `{op, ...}`), pelo
 mesmo motivo: um arquivo só, mesmo envelope de erro
 (`{ "error": { "code", "message" } }`, mensagens em pt-BR), e o
 deploy por upload arquivo a arquivo penaliza arquivo demais.
-`api/auth.ts` importa `api/kv.ts` e `api/authlib.ts` — **atenção ao
+`api/auth.ts` importa `server/kv.ts` e `server/authlib.ts` — **atenção ao
 detalhe do TypeScript: o projeto usa `moduleResolution: NodeNext`,
 então os imports entre arquivos de `api/` precisam do sufixo `.js`
 (`import { ... } from "./kv.js"`)**; sem ele o typecheck quebra.
@@ -468,11 +469,11 @@ Request: `{ "op": "set-role", "userId": "…", "role": "admin" }`
 Só esconder a UI atrás do login não fecha a porta: quem soubesse a
 URL chamaria `/api/deadlock?op=hero-roster` direto e leria o
 glossário sem login. Por isso a Frente 2 **deve** colocar o
-`requireSession()` de `api/authlib.ts` no topo dos handlers de
+`requireSession()` de `server/authlib.ts` no topo dos handlers de
 `api/steam.ts` e `api/deadlock.ts` (antes de qualquer `op`):
 
 ```ts
-import { AuthApiError, requireSession } from "./authlib.js";
+import { AuthApiError, requireSession } from "../server/authlib.js";
 // no início do handler, antes do switch de op:
 try {
   await requireSession(req);
@@ -567,8 +568,8 @@ usuário vê, e sem nunca enviar a chave da Steam.
 
 | Arquivo | O quê |
 | --- | --- |
-| `api/kv.ts` (~7 KB) | Cliente do Upstash Redis via REST (`fetch` puro): `kvCommand`, `kvPipeline`, `kvGet/Set/Del/Incr/Expire/SAdd/SMembers/SCard/MGet`, `kvConfigured()`, `KvError`. Lê `KV_REST_API_URL`/`KV_REST_API_TOKEN` com fallback `UPSTASH_REDIS_REST_*`. |
-| `api/authlib.ts` (~13 KB) | `hashPassword`/`verifyPassword` (scrypt), `newSessionToken`, cookie (`sessionCookieHeader`, `clearSessionCookieHeader`, `readSessionToken`), `createSession`/`deleteSession`, `getSessionUser`, `requireSession`/`requireAdmin`, validadores (`isValidEmail`, `isValidPassword`, `isValidName`, `isValidSteamId`, `normalizeEmail`), `checkRateLimit` + `RATE_LIMITS`, chaves Redis (`userKey`, `emailKey`, `sessionKey`, `profilesKey`, `rateLimitKey`, `USERS_SET`, `ADMIN_CLAIM_KEY`), tipos `AuthUser`/`PublicUser`/`SteamProfileRef`. |
+| `server/kv.ts` (~7 KB) | Cliente do Upstash Redis via REST (`fetch` puro): `kvCommand`, `kvPipeline`, `kvGet/Set/Del/Incr/Expire/SAdd/SMembers/SCard/MGet`, `kvConfigured()`, `KvError`. Lê `KV_REST_API_URL`/`KV_REST_API_TOKEN` com fallback `UPSTASH_REDIS_REST_*`. |
+| `server/authlib.ts` (~13 KB) | `hashPassword`/`verifyPassword` (scrypt), `newSessionToken`, cookie (`sessionCookieHeader`, `clearSessionCookieHeader`, `readSessionToken`), `createSession`/`deleteSession`, `getSessionUser`, `requireSession`/`requireAdmin`, validadores (`isValidEmail`, `isValidPassword`, `isValidName`, `isValidSteamId`, `normalizeEmail`), `checkRateLimit` + `RATE_LIMITS`, chaves Redis (`userKey`, `emailKey`, `sessionKey`, `profilesKey`, `rateLimitKey`, `USERS_SET`, `ADMIN_CLAIM_KEY`), tipos `AuthUser`/`PublicUser`/`SteamProfileRef`. |
 | `vercel.json` | `api/auth.ts` com `maxDuration: 30` já incluído. |
 
 **Testes executados em 23/12/2026** (script em `/tmp/auth-test.mjs`,
@@ -645,9 +646,7 @@ manter um arquivo enxuto.
   Pablo, a recuperação depende dessa pessoa (seção 3.4) — por isso
   ele deve se cadastrar imediatamente após o deploy, e por isso
   existe a opção `ADMIN_EMAIL`.
-- **Sem recuperação de senha na v1** (seção 3.4) — decisão
-  consciente; se ele pedir depois, o caminho é e-mail transacional
-  (fora do escopo — o projeto não tem provedor de e-mail).
+- **Recuperação de senha:** feita em 24/12/2026 por link gerado pelo admin.
 - **Limite de comandos do plano gratuito** — folga de 15× a 50×
   (seção 1.1). Se um dia o app crescer muito, o próximo passo é o
   plano pay-as-you-go do Upstash, não outra arquitetura.

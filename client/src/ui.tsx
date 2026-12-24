@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Game } from "./format";
 
 /** "HH:MM" from an ISO timestamp, for the "Atualizado ..." line. */
@@ -53,6 +53,9 @@ export const ICONS = {
     "M12 4v16M8 20h8M4 6h16M6 6 3.2 11M6 6l2.8 5M2.5 11h7M18 6l-2.8 5M18 6l2.8 5M14.5 11h7",
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   drop: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  shield: "M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z",
+  logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9",
   chevronDown: "m6 9 6 6 6-6",
 };
 
@@ -101,7 +104,7 @@ export function CapsuleThumb({ game, className = "h-16 w-11" }: { game: Game; cl
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
       <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">{children}</h2>
       {right}
     </div>
@@ -121,19 +124,35 @@ export function Modal({
   size?: "default" | "wide";
 }) {
   const wide = size === "wide";
+  // <dialog> nativo: prende o foco, fecha no Esc e devolve o foco ao sair.
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={ref}
+      className="m-0 flex h-dvh max-h-none w-full max-w-none items-end justify-center bg-transparent p-0 text-[var(--text)] backdrop:bg-black/60 sm:items-center sm:p-6"
       aria-label={title}
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={(e) => {
+        // O Chrome fecha sozinho no segundo Esc seguido.
+        if (e.target === ref.current && !ref.current.open) onClose();
+      }}
     >
       <div
         className={`max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-safe sm:rounded-3xl ${
           wide ? "sm:max-w-6xl" : "max-w-lg"
         }`}
-        onClick={(e) => e.stopPropagation()}
       >
         <div
           className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-4 ${
@@ -152,6 +171,22 @@ export function Modal({
         </div>
         <div className={`px-5 pb-6 ${wide ? "sm:px-8 sm:pb-8" : ""}`}>{children}</div>
       </div>
+    </dialog>
+  );
+}
+
+/** Aviso curto. Fica na camada do topo, acima de um <dialog> já aberto. */
+export function Toast({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => ref.current?.showPopover(), []);
+  return (
+    <div
+      ref={ref}
+      popover="manual"
+      role="status"
+      className="fixed inset-x-4 bottom-20 top-auto mx-auto my-0 w-auto max-w-md rounded-2xl border-0 bg-[#101c2c] px-4 py-3.5 text-sm font-semibold text-white shadow-2xl sm:bottom-4"
+    >
+      {text}
     </div>
   );
 }

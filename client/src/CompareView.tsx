@@ -109,7 +109,7 @@ function winners(values: (number | null)[]): boolean[] {
 }
 
 const BEST_BADGE = (
-  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
     <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
     melhor
   </span>
@@ -184,7 +184,7 @@ function FormSequence({ results }: { results: boolean[] }) {
         <span
           key={i}
           className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold ${
-            won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#e5484d] text-white"
+            won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
           }`}
         >
           {won ? "V" : "D"}

@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getBuildDetail, getDeadlockStats, getHeroMeta, getMatchCardSounds, loadCachedBuildDetail, loadCachedDeadlockStats, loadCachedHeroMeta, saveCachedBuildDetail, saveCachedDeadlockStats, saveCachedHeroMeta, type BuildDetail, type HeroMeta } from "./api";
-import {
-  featuredGame,
-  formatHours,
-  formatHoursLong,
-  formatKda,
-  formatPct,
-  isPlaying,
-  recentStreak,
-  relativeTime,
-  type Dashboard,
-  type DeadlockStats,
-  type Game,
-} from "./format";
+import { useBuildDetail } from "./deadlock/queries";
+import { MetaSection } from "./deadlock/HeroMeta";
+import { getDeadlockStats, getMatchCardSounds, loadCachedDeadlockStats, saveCachedDeadlockStats, type BuildDetail } from "./api";
+import { formatKda, formatPct, recentStreak, type DeadlockStats } from "./format";
 import {
   MATCH_CARD_DURATION_MS,
   MATCH_CARD_LOOP_MS,
@@ -31,297 +21,8 @@ import {
   type PreparedMatchCard,
   type PreparedMatchCardSounds,
 } from "./matchCard";
-import { CapsuleThumb, Icon, ICONS, Modal, SectionTitle } from "./ui";
+import { Icon, ICONS, Modal } from "./ui";
 import deadlockPosterUrl from "./assets/deadlock-poster.jpg";
-
-// ---------------------------------------------------------------------------
-// Monitor tab
-// ---------------------------------------------------------------------------
-
-export function MonitorTab({
-  dashboard,
-  onGenerateCard,
-  onOpenGame,
-}: {
-  dashboard: Dashboard;
-  onGenerateCard: (game: Game) => void;
-  onOpenGame: (game: Game) => void;
-}) {
-  const profile = dashboard.profile;
-  const games = dashboard.games;
-  const hero = featuredGame(dashboard);
-  const totalMinutes = games.reduce((sum, g) => sum + g.playtimeForever, 0);
-  const minutes2weeks = games.reduce((sum, g) => sum + g.playtime2weeks, 0);
-  const recent = useMemo(
-    () =>
-      games
-        .filter((g) => g.playtime2weeks > 0)
-        .sort((a, b) => b.playtime2weeks - a.playtime2weeks),
-    [games],
-  );
-  const top = games.slice(0, 5);
-  const maxTop = top[0]?.playtimeForever ?? 1;
-  const maxRecent = recent[0]?.playtime2weeks ?? 1;
-
-  const snapshots = dashboard.snapshots;
-  const latestSnap = snapshots[snapshots.length - 1];
-  const prevSnap = snapshots.length >= 2 ? snapshots[snapshots.length - 2] : undefined;
-  const deltaMinutes =
-    latestSnap && prevSnap ? latestSnap.totalMinutes - prevSnap.totalMinutes : null;
-  const maxSnap = Math.max(...snapshots.map((s) => s.totalMinutes), 1);
-  const minSnap = Math.min(...snapshots.map((s) => s.totalMinutes), maxSnap);
-
-  if (!profile) return null;
-  if (dashboard.isPrivate) {
-    return (
-      <div className="space-y-8">
-        <section className="rounded-3xl bg-[var(--surface)] px-5 py-8 text-center">
-          <h2 className="text-xl font-black text-[var(--text)]">
-            Perfil ou biblioteca não públicos
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--dim)]">
-            A Steam não liberou a biblioteca deste perfil: deixa o perfil e os
-            &ldquo;Detalhes do jogo&rdquo; públicos em{" "}
-            <span className="font-bold text-[var(--text)]">Configurações de privacidade</span>{" "}
-            da Steam pra ver as horas e os jogos aqui. Os stats do Deadlock, que vêm da API
-            comunitária, continuam disponíveis na aba do card.
-          </p>
-        </section>
-      </div>
-    );
-  }
-  const playing = isPlaying(profile);
-  const heroIsCurrent = hero && profile.currentAppid === hero.appid;
-
-  return (
-    <div className="space-y-8">
-      {/* Hero: current / most recent game */}
-      {hero && (
-        <section className="relative overflow-hidden rounded-3xl bg-[#0b1220] text-white">
-          {hero.heroUrl || hero.capsuleUrl ? (
-            <img
-              src={hero.heroUrl ?? hero.capsuleUrl ?? undefined}
-              alt={`Arte de ${hero.name}`}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          ) : null}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b1220] via-[#0b1220]/55 to-transparent" />
-          <div className="relative flex min-h-[340px] flex-col justify-end px-5 pb-5 pt-24 sm:min-h-[400px] sm:px-7 sm:pb-7">
-            <span
-              className={`mb-3 inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-wider ${
-                playing ? "bg-[#a4d007] text-[#14240a]" : "bg-white/15 text-white backdrop-blur"
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${playing ? "bg-[#14240a]" : "bg-white/70"}`} />
-              {playing
-                ? "Jogando agora"
-                : hero.rtimeLastPlayed
-                  ? `Última sessão ${relativeTime(hero.rtimeLastPlayed)}`
-                  : "Em destaque"}
-            </span>
-            <h2 className="text-4xl font-black leading-none tracking-tight sm:text-5xl">
-              {playing && !heroIsCurrent ? profile.currentGameName : hero.name}
-            </h2>
-            <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
-              <div>
-                <p className="font-mono text-4xl font-bold text-[#e8b34b]">
-                  {formatHours(hero.playtimeForever)}
-                </p>
-                <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                  horas no total
-                </p>
-              </div>
-              {hero.playtime2weeks > 0 && (
-                <div>
-                  <p className="font-mono text-2xl font-bold text-white">
-                    {formatHours(hero.playtime2weeks)}
-                  </p>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                    últimas 2 semanas
-                  </p>
-                </div>
-              )}
-              {hero.achievementsTotal !== null && hero.achievementsTotal > 0 && (
-                <div>
-                  <p className="font-mono text-2xl font-bold text-white">
-                    {hero.achievementsUnlocked ?? 0}/{hero.achievementsTotal}
-                  </p>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                    conquistas
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onGenerateCard(hero)}
-                className="flex items-center gap-2 rounded-full bg-[#66c0f4] px-5 py-3 text-sm font-extrabold text-[#08131f] transition-opacity hover:opacity-90"
-              >
-                <Icon path={ICONS.card} className="h-4.5 w-4.5" />
-                Gerar card deste jogo
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenGame(hero)}
-                className="rounded-full bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/25"
-              >
-                Detalhes
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Stats */}
-      <section aria-label="Resumo do perfil">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            { value: formatHours(totalMinutes), label: "horas jogadas", sub: formatHoursLong(totalMinutes) },
-            { value: String(games.length), label: "jogos na biblioteca", sub: `${games.filter((g) => g.playtimeForever > 0).length} já jogados` },
-            { value: formatHours(minutes2weeks), label: "últimas 2 semanas", sub: `${recent.length} ${recent.length === 1 ? "jogo" : "jogos"} no período` },
-          ].map((stat, i) => (
-            <div
-              key={stat.label}
-              className={`rounded-[20px] bg-[var(--surface)] px-4 py-4 ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`}
-            >
-              <p className="font-mono text-3xl font-bold text-[var(--text)]">{stat.value}</p>
-              <p className="mt-1 text-sm font-bold text-[var(--text)]">{stat.label}</p>
-              <p className="text-sm text-[var(--dim)]">{stat.sub}</p>
-            </div>
-          ))}
-        </div>
-        {deltaMinutes !== null && deltaMinutes > 0 && (
-          <p className="mt-3 font-mono text-sm font-semibold text-[var(--green)]">
-            +{formatHours(deltaMinutes)} desde o último registro diário
-          </p>
-        )}
-      </section>
-
-      {/* Recent */}
-      {recent.length > 0 && (
-        <section>
-          <SectionTitle
-            right={
-              <span className="font-mono text-sm font-semibold text-[var(--dim)]">
-                {formatHours(minutes2weeks)} no total
-              </span>
-            }
-          >
-            Jogados nas últimas 2 semanas
-          </SectionTitle>
-          <div className="overflow-hidden rounded-[20px] bg-[var(--surface)]">
-            {recent.map((game, i) => (
-              <button
-                key={game.appid}
-                type="button"
-                onClick={() => onOpenGame(game)}
-                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)] ${
-                  i > 0 ? "border-t border-[var(--border)]" : ""
-                }`}
-                aria-label={`Detalhes de ${game.name}`}
-              >
-                <CapsuleThumb game={game} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-[var(--text)]">{game.name}</span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                    <span
-                      className="block h-full rounded-full bg-[var(--green)]"
-                      style={{ width: `${Math.max(4, (game.playtime2weeks / maxRecent) * 100)}%` }}
-                    />
-                  </span>
-                  <span className="mt-1 block text-sm text-[var(--dim)]">
-                    {formatHours(game.playtimeForever)} no total
-                    {game.rtimeLastPlayed ? ` · última vez ${relativeTime(game.rtimeLastPlayed)}` : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block font-mono text-xl font-bold text-[var(--text)]">
-                    {formatHours(game.playtime2weeks)}
-                  </span>
-                  <span className="block font-mono text-[11px] uppercase tracking-wide text-[var(--dim)]">
-                    2 semanas
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Top games */}
-      {top.length > 0 && (
-        <section>
-          <SectionTitle>Mais jogados de todos os tempos</SectionTitle>
-          <div className="space-y-2">
-            {top.map((game, i) => (
-              <button
-                key={game.appid}
-                type="button"
-                onClick={() => onOpenGame(game)}
-                className="flex w-full items-center gap-3 rounded-[20px] bg-[var(--surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]"
-                aria-label={`Detalhes de ${game.name}`}
-              >
-                <span className="w-7 shrink-0 text-center font-mono text-xl font-bold text-[var(--dim)]">
-                  {i + 1}
-                </span>
-                <CapsuleThumb game={game} className="h-14 w-10" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-[var(--text)]">{game.name}</span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                    <span
-                      className="block h-full rounded-full bg-[var(--amber)]"
-                      style={{ width: `${Math.max(3, (game.playtimeForever / maxTop) * 100)}%` }}
-                    />
-                  </span>
-                </span>
-                <span className="shrink-0 font-mono text-xl font-bold text-[var(--text)]">
-                  {formatHours(game.playtimeForever)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* History */}
-      <section>
-        <SectionTitle>Histórico de horas</SectionTitle>
-        <div className="rounded-[20px] bg-[var(--surface)] px-4 py-4">
-          {snapshots.length >= 2 ? (
-            <>
-              <div className="flex h-28 items-end gap-1.5" aria-hidden="true">
-                {snapshots.slice(-30).map((snap) => {
-                  const range = Math.max(maxSnap - minSnap, 1);
-                  const height = 18 + ((snap.totalMinutes - minSnap) / range) * 82;
-                  return (
-                    <div
-                      key={snap.day}
-                      className="min-w-2 flex-1 rounded-t bg-[var(--accent)]"
-                      style={{ height: `${height}%` }}
-                      title={`${snap.day}: ${formatHours(snap.totalMinutes)}`}
-                    />
-                  );
-                })}
-              </div>
-              <div className="mt-2 flex justify-between font-mono text-xs text-[var(--dim)]">
-                <span>{snapshots[0]?.day.split("-").reverse().join("/")}</span>
-                <span>
-                  {latestSnap ? `${formatHours(latestSnap.totalMinutes)} hoje` : ""}
-                </span>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-[var(--dim)]">
-              O monitor registra um retrato das suas horas por dia. O gráfico aparece a partir do
-              segundo dia — e o app atualiza sozinho uma vez por dia.
-            </p>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Deadlock stats (community API — Steam has none for this game)
@@ -347,50 +48,6 @@ export function useDeadlockStats(enabled: boolean, steamId: string) {
 
 function formatCount(value: number): string {
   return Math.round(value).toLocaleString("pt-BR");
-}
-
-/**
- * Per-hero meta (top builds, most-picked items, ability orders) from the
- * community API's analytics endpoints, aggregated server-side. Analytics
- * refresh daily upstream, so the cache lives a day and the section
- * renders instantly when switching heroes.
- */
-export function useHeroMeta(heroId: number) {
-  const query = useQuery({
-    queryKey: ["hero-meta", heroId],
-    queryFn: () => getHeroMeta({ heroId }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroMeta(heroId)?.meta,
-    initialDataUpdatedAt: () => loadCachedHeroMeta(heroId)?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroMeta(heroId, query.data);
-  }, [query.data, heroId]);
-  return query;
-}
-
-/**
- * One community build in detail (items by phase), fetched only while
- * its card is expanded. Builds change rarely, so the cache lives a day
- * and the detail opens instantly on a second tap.
- */
-function useBuildDetail(heroId: number, buildId: number | null) {
-  const query = useQuery({
-    queryKey: ["build-detail", heroId, buildId],
-    queryFn: () => getBuildDetail({ heroId, buildId: buildId ?? 0 }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    enabled: buildId !== null,
-    initialData: () =>
-      buildId !== null ? loadCachedBuildDetail(heroId, buildId)?.detail : undefined,
-    initialDataUpdatedAt: () =>
-      buildId !== null ? loadCachedBuildDetail(heroId, buildId)?.savedAt ?? 0 : 0,
-  });
-  useEffect(() => {
-    if (query.data && buildId !== null) saveCachedBuildDetail(heroId, buildId, query.data);
-  }, [query.data, heroId, buildId]);
-  return query;
 }
 
 /** Copy text to the clipboard, with a textarea fallback for older browsers. */
@@ -519,7 +176,7 @@ function MatchDetailCard({
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold text-[var(--text)]">
             {heroName}
             {isBest && (
-              <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+              <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
                 melhor partida
               </span>
             )}
@@ -531,7 +188,7 @@ function MatchDetailCard({
         {match.won !== null && (
           <span
             className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] font-bold uppercase ${
-              match.won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#e5484d] text-white"
+              match.won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
             }`}
           >
             {match.won ? "Vitória" : "Derrota"}
@@ -1307,8 +964,6 @@ function AnimatedMatchCardModal({
 
 export type MatchSort = "recentes" | "abates" | "kda" | "patrimonio";
 
-type ItemSort = "escolha" | "winrate";
-
 /** Seconds -> "15:36" (average buy time of a meta item). */
 export function formatBuyTime(avgBuyTimeS: number | null): string | null {
   if (avgBuyTimeS === null || avgBuyTimeS <= 0) return null;
@@ -1327,14 +982,6 @@ export function slotLabel(slotType: string | null): string {
         : "Item";
 }
 
-/**
- * Per-hero meta for the selected hero: top builds of the moment, the
- * most-picked items with pick % and win rate (sortable), the most used
- * ability order, and the player's own pick % for the same items next
- * to the meta numbers. Global numbers come from the community API's
- * analytics (tracked matches, current season); the player's own % uses
- * his recorded matches with the hero (all time).
- */
 /**
  * Detail of one community build: its id (copyable) and its items,
  * grouped by the author's phases, in buy order.
@@ -1472,293 +1119,6 @@ export function BuildDetailPanel({
             <span className="font-mono font-bold text-[var(--text)]">{buildId}</span> —
             é assim que você acha a build e favorita ela lá dentro. O app não consegue
             favoritar dentro do jogo, por isso o ID está aqui pra copiar.
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
-
-function HeroMetaSection({
-  hero,
-  stats,
-}: {
-  hero: DeadlockHero;
-  stats: DeadlockStats;
-}) {
-  const metaQuery = useHeroMeta(hero.heroId);
-  const [itemSort, setItemSort] = useState<ItemSort>("escolha");
-  const [openBuildId, setOpenBuildId] = useState<number | null>(null);
-  const meta: HeroMeta | undefined = metaQuery.data;
-  // A build aberta pertence ao herói anterior quando o seletor muda.
-  useEffect(() => {
-    setOpenBuildId(null);
-  }, [hero.heroId]);
-
-  // The player's own item counts with this hero, from the same
-  // recorded history behind the stats (every shop item).
-  const own = useMemo(
-    () => stats.heroItems.find((g) => g.heroId === hero.heroId),
-    [stats.heroItems, hero.heroId],
-  );
-  const ownPickRate = (itemId: number): number | null => {
-    if (!own || own.matches === 0) return null;
-    return (own.items.find((i) => i.itemId === itemId)?.matches ?? 0) / own.matches;
-  };
-
-  const sortedItems = useMemo(() => {
-    if (!meta) return [];
-    const list = [...meta.items];
-    if (itemSort === "winrate") list.sort((a, b) => b.winRate - a.winRate);
-    else list.sort((a, b) => b.pickRate - a.pickRate);
-    return list;
-  }, [meta, itemSort]);
-
-  const windowDate = meta?.windowStart
-    ? new Date(meta.windowStart).toLocaleDateString("pt-BR")
-    : null;
-
-  return (
-    <div className="mt-4">
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
-        Builds e itens do meta — {hero.name}
-      </h4>
-      <p className="mb-2 text-xs text-[var(--dim)]">
-        O que o pessoal mais usa com {hero.name} agora: as builds mais jogadas, os itens
-        mais escolhidos com a porcentagem de escolha e a ordem de habilidades mais comum.
-      </p>
-      {metaQuery.isPending && !meta ? (
-        <p className="text-sm text-[var(--dim)]">Buscando builds e itens do meta…</p>
-      ) : !meta?.available ? (
-        <p className="text-sm text-[var(--dim)]">
-          {meta?.error ?? "Não consegui buscar os dados do meta desse herói agora."}
-        </p>
-      ) : (
-        <>
-          {meta.builds.length > 0 && (
-            <div>
-              <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-                Builds mais jogadas
-              </h5>
-              <p className="mb-2 text-xs text-[var(--dim)]">
-                Toca numa build pra ver o ID e os itens dela.
-              </p>
-              <ul className="grid gap-2 lg:grid-cols-2">
-                {meta.builds.map((build, i) => {
-                  const open = openBuildId === build.buildId;
-                  return (
-                    <li key={build.buildId}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenBuildId(open ? null : build.buildId)}
-                        aria-expanded={open}
-                        aria-label={`${open ? "Fechar" : "Ver itens da build"} ${build.name}, ID ${build.buildId}`}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          open
-                            ? "bg-[var(--surface-2)] ring-2 ring-[var(--accent)]"
-                            : "bg-[var(--surface-2)] hover:bg-[var(--surface)]"
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 font-mono text-xs font-bold text-[var(--dim)]"
-                        >
-                          #{i + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className="block truncate text-sm font-bold text-[var(--text)]"
-                            title={build.name}
-                          >
-                            {build.name}
-                          </span>
-                          <span className="block text-xs text-[var(--dim)]">
-                            {formatCount(build.players)} jogadores · {formatCount(build.matches)}{" "}
-                            partidas
-                          </span>
-                        </span>
-                        {/* Percentual em fonte proporcional (Archivo): em mono, a
-                            vírgula decimal rende "49, 5%" com espaço largo. */}
-                        <span className="shrink-0 text-right">
-                          <span className="block text-base font-bold text-[var(--text)]">
-                            {formatPct(build.winRate)}
-                          </span>
-                          <span className="block text-[11px] font-semibold text-[var(--dim)]">
-                            vitórias
-                          </span>
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 font-mono text-sm font-bold text-[var(--dim)]"
-                        >
-                          {open ? "▾" : "▸"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {openBuildId !== null && (
-                <BuildDetailPanel
-                  heroId={hero.heroId}
-                  buildId={openBuildId}
-                  onClose={() => setOpenBuildId(null)}
-                />
-              )}
-            </div>
-          )}
-
-          {meta.items.length > 0 && (
-            <div className="mt-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h5 className="text-sm font-extrabold text-[var(--text)]">
-                  Itens mais escolhidos{" "}
-                  <span className="font-semibold text-[var(--dim)]">
-                    ({formatCount(meta.heroMatchesTotal)} partidas com {hero.name})
-                  </span>
-                </h5>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--dim)]">
-                  Ordenar
-                  <select
-                    value={itemSort}
-                    onChange={(e) => setItemSort(e.target.value as ItemSort)}
-                    aria-label="Ordenar itens do meta"
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
-                  >
-                    <option value="escolha">Mais escolhidos</option>
-                    <option value="winrate">Maior taxa de vitória</option>
-                  </select>
-                </label>
-              </div>
-              <ul className="space-y-1.5">
-                {sortedItems.map((item, i) => {
-                  const own = ownPickRate(item.itemId);
-                  const buyTime = formatBuyTime(item.avgBuyTimeS);
-                  return (
-                    <li
-                      key={item.itemId}
-                      className="rounded-xl bg-[var(--surface-2)] px-3 py-2.5"
-                    >
-                      <div className="flex items-center gap-3">
-                        {item.iconUrl ? (
-                          <img
-                            src={item.iconUrl}
-                            alt={`Ícone de ${item.name}`}
-                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
-                            {item.name.slice(0, 1)}
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-bold text-[var(--text)]">
-                            <span className="mr-1.5 font-mono text-xs text-[var(--dim)]">
-                              #{i + 1}
-                            </span>
-                            {item.name}
-                          </span>
-                          <span className="block text-xs text-[var(--dim)]">
-                            {slotLabel(item.slotType)}
-                            {item.tier ? ` · tier ${item.tier}` : ""}
-                          </span>
-                        </span>
-                        {/* Percentual em fonte proporcional (Archivo): em mono, a
-                            vírgula decimal rende "49, 5%" com espaço largo. */}
-                        <span className="shrink-0 text-right">
-                          <span className="block text-base font-bold text-[var(--text)]">
-                            {formatPct(item.pickRate)}
-                          </span>
-                          <span className="block text-[11px] font-semibold text-[var(--dim)]">
-                            escolha
-                          </span>
-                        </span>
-                      </div>
-                      <div
-                        aria-hidden="true"
-                        className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]"
-                      >
-                        <div
-                          className="h-full rounded-full bg-[var(--accent)]"
-                          style={{ width: `${Math.min(item.pickRate * 100, 100)}%` }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-xs font-semibold text-[var(--dim)]">
-                        {formatPct(item.winRate)} de vitórias quando comprado
-                        {buyTime ? ` · compra média ${buyTime}` : ""} · você:{" "}
-                        {own !== null ? formatPct(own) : "—"}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {meta.abilityOrders.length > 0 && (
-            <div className="mt-3">
-              <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-                Ordem de habilidades mais usada
-              </h5>
-              <ul className="grid gap-2 lg:grid-cols-2">
-                {meta.abilityOrders.map((order, i) => (
-                  <li
-                    key={i}
-                    className="rounded-xl bg-[var(--surface-2)] px-3 py-2.5"
-                  >
-                    <p className="text-sm font-bold text-[var(--text)]">
-                      Abertura:{" "}
-                      {order.abilities
-                        .slice(0, 3)
-                        .map((a) => a.name)
-                        .join(" → ")}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--dim)]">
-                      {formatCount(order.matches)} partidas · {formatPct(order.winRate)} de
-                      vitórias
-                    </p>
-                    <div className="mt-2 flex gap-1 overflow-x-auto pb-0.5">
-                      {order.abilities.map((ability, step) => (
-                        <span
-                          key={`${ability.itemId}-${step}`}
-                          className="relative shrink-0"
-                          title={`${step + 1}. ${ability.name}`}
-                        >
-                          {ability.iconUrl ? (
-                            <img
-                              src={ability.iconUrl}
-                              alt={ability.name}
-                              className="h-8 w-8 rounded-lg object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)] font-mono text-[10px] font-bold text-[var(--dim)]">
-                              {step + 1}
-                            </span>
-                          )}
-                          <span
-                            aria-hidden="true"
-                            className="absolute -left-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 font-mono text-[9px] font-bold text-white"
-                          >
-                            {step + 1}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-            Meta da temporada atual
-            {windowDate ? ` (desde ${windowDate})` : ""}, da API comunitária do
-            Deadlock (deadlock-api.com) — amostra das partidas registradas, atualizada
-            diariamente. A % de escolha divide as partidas em que o item foi comprado
-            pelo total de partidas com o herói no mesmo período. O seu % é das suas
-            partidas registradas com o herói (all time).
           </p>
         </>
       )}
@@ -1962,7 +1322,7 @@ function MatchExplorer({
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
                           match.won
                             ? "bg-[#a4d007] text-[#14240a]"
-                            : "bg-[#e5484d] text-white"
+                            : "bg-[#c7353a] text-white"
                         }`}
                       >
                         {match.won ? "V" : "D"}
@@ -2002,7 +1362,7 @@ function MatchExplorer({
         </div>
       )}
 
-      <HeroMetaSection hero={hero} stats={stats} />
+      <MetaSection hero={hero} own={stats.heroItems.find((g) => g.heroId === hero.heroId) ?? null} />
 
       {cardOpen && selected && (
         <AnimatedMatchCardModal
@@ -2166,7 +1526,7 @@ export function DeadlockSection({
               className="shrink-0 text-2xl font-bold"
               style={{
                 color:
-                  recentForm.wins * 2 >= recentForm.matches ? "#7fb800" : "#e5484d",
+                  recentForm.wins * 2 >= recentForm.matches ? "var(--green)" : "var(--red)",
               }}
             >
               {formatPct(recentForm.wins / recentForm.matches)}
@@ -2185,7 +1545,7 @@ export function DeadlockSection({
                 aria-hidden="true"
                 title={i === recentForm.results.length - 1 ? "Partida mais recente" : undefined}
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${
-                  won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#e5484d] text-white"
+                  won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
                 } ${i === recentForm.results.length - 1 ? "ring-2 ring-[var(--dim)] ring-offset-2 ring-offset-[var(--surface-2)]" : ""}`}
               >
                 {won ? "V" : "D"}
@@ -2245,7 +1605,7 @@ export function DeadlockSection({
                   <span className="block truncate text-sm font-bold text-[var(--text)]">
                     {hero.name}
                     {i === 0 && (
-                      <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+                      <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
                         favorito
                       </span>
                     )}
@@ -2317,8 +1677,8 @@ export function DeadlockSection({
           </h4>
           <div className="grid grid-cols-2 gap-2">
             {[
-              { ...stats.patrons.hiddenKing, name: "Hidden King", side: "Âmbar", color: "#d98a1f" },
-              { ...stats.patrons.archmother, name: "Archmother", side: "Safira", color: "#3d8fd1" },
+              { ...stats.patrons.hiddenKing, name: "Hidden King", side: "Âmbar", color: "var(--amber-side)" },
+              { ...stats.patrons.archmother, name: "Archmother", side: "Safira", color: "var(--sapphire-side)" },
             ].map((patron) => (
               <div key={patron.name} className="rounded-xl bg-[var(--surface-2)] px-3 py-3">
                 <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm font-bold text-[var(--text)]">

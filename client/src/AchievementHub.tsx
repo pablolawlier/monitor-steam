@@ -466,7 +466,7 @@ export function AchievementHub({
                       </p>
                     </div>
                     {g.pct === 100 && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
                         <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
                         Perfeito
                       </span>
@@ -515,7 +515,7 @@ export function AchievementHub({
             <section aria-label="Jogos perfeitos" className="rounded-3xl bg-[var(--surface)] p-5">
               <SectionTitle
                 right={
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
                     <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
                     100%
                   </span>
@@ -594,7 +594,7 @@ export function AchievementHub({
                   <p className="mt-2 text-sm font-bold text-[var(--text)]">
                     Só {formatGlobalPct(stats.rarest.achievement.globalPct!)} dos jogadores têm
                     essa conquista
-                    <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#241a02]">
+                    <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
                       +{rarityPoints(stats.rarest.achievement.globalPct)} pts
                     </span>
                   </p>

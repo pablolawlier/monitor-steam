@@ -1,35 +1,48 @@
-# Monitor Steam (standalone)
+# Monitor Steam
 
-Versão standalone do app Monitor Steam, pronta para deploy na Vercel — com
-troca de usuário da Steam no topo, para cada pessoa usar com o próprio perfil.
+Painel da Steam e do Deadlock, com contas aprovadas por um administrador.
+React + Vite no navegador, Vercel Functions no servidor e Upstash Redis para
+contas, cache e histórico.
 
-- **Dashboard**: perfil, jogo atual/última sessão, horas totais e das últimas 2
-  semanas, jogos recentes, mais jogados, biblioteca com busca e detalhes por
-  jogo, histórico diário de horas.
-- **Card compartilhável**: retrato 4:5, story 9:16 e quadrado 1:1, 3 temas,
-  texto editável, download em PNG.
-- **Deadlock**: win rate, partidas, KDA, top 3 heróis, top 3 itens (all time),
-  vitórias por patrono (Hidden King x Archmother), forma recente (últimas 10),
-  melhores partidas por herói e card animado com som (fala do patrono
-  primeiro, depois a do herói, tema do jogo ao fundo).
+- **Monitor, Biblioteca e Conquistas**: horas, jogos, horas por dia e
+  caça-conquistas.
+- **Card**: imagem do jogo em três formatos, e card animado de partidas.
+- **Comparar**: até quatro perfis lado a lado.
+- **Deadlock**
+  - Meu jogo: rank, evolução por semana, comparação com o próprio rank, antes e
+    depois do patch, linha do tempo das partidas, retrospectiva da temporada.
+  - Heróis e Meta: builds, itens com impacto na vitória, confrontos e
+    tendências, por período e rank.
+  - Novidades: patches, movimento do jogo e avisos no Discord.
 
-## Como funciona a chave da API Steam
+## Pastas
 
-- A chave **não** está no código. No servidor ela vem da variável de ambiente
-  `STEAM_API_KEY` (configure no dashboard da Vercel). Sem ela, cada usuário
-  cola a própria chave na interface (criada grátis em
-  `steamcommunity.com/dev/apikey`) — ela fica só no `localStorage` do navegador
-  dele. Os stats de Deadlock não precisam de chave (API comunitária pública).
+| Pasta | O que tem |
+| --- | --- |
+| `api/` | endpoints públicos: **todo arquivo aqui vira uma rota** |
+| `server/` | código usado pelos endpoints |
+| `shared/` | tipos usados dos dois lados |
+| `client/src/` | o app |
+| `docs/API-CONTRACT.md` | operações, parâmetros e erros |
 
-## Rodar localmente
+## Variáveis de ambiente
+
+| Nome | Para quê |
+| --- | --- |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Redis. Criadas pela integração Upstash; sem elas ninguém entra |
+| `CRON_SECRET` | coleta diária e avisos do Discord |
+| `STEAM_API_KEY` | opcional. Sem ela, cada pessoa cola a própria chave, que fica só no navegador dela, e as horas só são registradas quando o app é aberto |
+
+## Comandos
 
 ```bash
 npm install
-npm run dev
+npm run dev        # só o cliente; VITE_API_BASE aponta para um servidor publicado
+npm run typecheck
+npm test
+npm run build
+npx vercel deploy  # preview; --prod publica
 ```
 
-## Deploy na Vercel
-
-O projeto é um app Vite (`npm run build` → `dist/`) + Serverless Functions em
-`api/` (proxy da Steam Web API e da API comunitária do Deadlock). Basta
-importar o repositório na Vercel; o `vercel.json` já configura o resto.
+Os dados de Deadlock vêm de [deadlock-api.com](https://deadlock-api.com), feita
+pela comunidade e sem relação com a Valve.

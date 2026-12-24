@@ -212,28 +212,14 @@ envia `Access-Control-Allow-Origin: *`, e `card.ts`/`matchCard.ts` já usam
 
 #### `snapshots` / `daily` — histórico diário de horas
 
-No original, `snapshots` vinha da tabela `snapshots` (um registro por dia,
-`America/Sao_Paulo`, podado a 180 dias) e alimentava o gráfico "Histórico
-de horas" e o delta "desde ontem" (`App.tsx` lê `dashboard.snapshots`).
+Um registro por dia (`America/Sao_Paulo`), guardado no Redis em
+`hist:hours:<steamId>` (até 730 dias). `daily` é um alias de `snapshots`.
+É gravado a cada `dashboard` e, se houver `STEAM_API_KEY`, também pelo cron.
 
-**Aqui o servidor sempre retorna `snapshots: []` e `daily: []`** (o segundo
-é um alias com o mesmo conteúdo). Não há banco no servidor.
-
-O cliente acumula o histórico localmente — o helper já existe em
-`client/src/api.ts`:
-
-- `recordDailySnapshot(dashboard)` — após cada `getDashboard`/
-  `refreshSteam` bem-sucedido, grava/atualiza o snapshot de hoje
-  (`{ day, totalMinutes, minutes2weeks, gameCount, level }`) em
-  `localStorage["monitor-steam:daily-snapshots:<steamId>"]` (chave POR
-  USUÁRIO — trocar de perfil nunca mistura históricos), poda a 180 dias e
-  devolve o histórico ordenado (mais antigo primeiro).
-- `loadDailySnapshots(steamId?)` — lê o histórico acumulado daquele usuário.
-- O cliente deve usar esse histórico no lugar de `dashboard.snapshots`
-  (o gráfico só aparece a partir do segundo dia, como antes).
-- Consequência conhecida: o histórico vive por navegador/dispositivo —
-  trocar de navegador zera o gráfico até o segundo dia. Aceito pelo
-  desenho standalone (sem banco).
+O cliente junta esses dias com os que já tinha em
+`localStorage["monitor-steam:daily-snapshots:<steamId>"]`
+(`recordDailySnapshot`) e mostra a **diferença** entre dias seguidos. Dia sem
+registro fica vazio no gráfico, nunca zero.
 
 ### `op: "achievements"` — conquistas de um jogo
 
@@ -464,6 +450,29 @@ Sem chave. API pública da comunidade (`api.deadlock-api.com`, sem relação
 com a Valve). Cobertura = partidas **registradas** por aquele serviço —
 pode não cobrir todas as horas jogadas na Steam; a UI deve manter o rótulo
 "API comunitária" como o original fazia.
+
+### Operações
+
+Código em `server/deadlock/`; formatos das respostas novas em
+`shared/deadlock.ts`. Todas exigem sessão. O cache fica no Redis, é lido só
+depois do login e devolve a última cópia boa se a API de origem falhar.
+
+| `op` | Parâmetros | Cache | O que devolve |
+| --- | --- | --- | --- |
+| `stats` | `steamId` | 1 h | totais do modo normal, itens, patronos |
+| `player` | `steamId` | 15 min | todas as partidas, rank em cada uma, distribuição de ranks |
+| `social` | `steamId` | 12 h | quem mais joga com e contra |
+| `match` | `steamId`, `matchId` | 7 dias | linha do tempo de uma partida |
+| `news` | — | sim | patches e notícias, só texto |
+| `pulse` | — | 30 min | jogadores agora, partidas por dia, picos guardados |
+| `trends` | — | 12 h | vitórias e escolha por herói, por semana |
+| `benchmark` | `heroId`, `tier` | 24 h | percentis de **partidas** (não de jogadores) em 30 dias |
+| `hero-*`, `build-detail`, `sounds` | ver abaixo | sim | glossário, builds e sons |
+
+`hero-roster`, `hero-meta`, `hero-counters`, `hero-synergy`,
+`hero-max-first` e `hero-vs-items` aceitam `period` (`temporada`, `30d`,
+`patch`) e `tier` (rank mínimo: `0`, `7`, `9`, `10`, `11`); outro valor →
+`400 invalid_window`.
 
 ### `op=stats` — stats do Deadlock
 
@@ -858,6 +867,9 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `list-users` | só admin | `{}` | `200 { users: [{ ...PublicUser, profiles, profilesUpdatedAt }] }` — ordenado por `createdAt` crescente |
 | `approve` / `reject` | só admin | `{ userId }` | `200 { user }` — aprovar é idempotente; rejeitar não apaga (a conta fica `rejected` e pode ser aprovada depois); admin não pode rejeitar a si mesmo → `400 cannot_reject_self`; inexistente → `404 user_not_found` |
 | `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin → `400 last_admin` |
+| `create-reset` | só admin | `{ userId }` | `200 { token }` — vale 1 h; o banco guarda só o hash. O link é `/redefinir#<token>` |
+| `reset-password` | público (rate limit 10/15min por IP) | `{ token, password }` | `200 { ok: true }` — uso único; encerra as sessões abertas da conta. Usado ou vencido → `400 invalid_reset` |
+| `alerts-get` / `alerts-save` / `alerts-remove` | com sessão | `{ webhook?, news, rank }` | `200 { configured, news, rank }` — só webhook do Discord; a URL nunca volta |
 
 Erros próprios do auth (além dos da tabela geral): `401
 not_authenticated` (sem cookie ou sessão expirada), `403
@@ -881,8 +893,15 @@ locais com os do servidor por `steamId` (nome do servidor vence,
 `apiKey` local é mantida) e o sync a cada mudança de perfil
 (falha aberta, com aviso discreto). O glossário de Deadlock saiu da
 tela de chave da Steam e vive só dentro do app logado (aba Deadlock).
-Sem recuperação de senha na v1: quem esquecer, o admin rejeita a conta
-e a pessoa se cadastra de novo.
+Senha esquecida: o admin gera um link de uso único no painel.
+
+## `GET /api/cron` — coleta diária
+
+Chamada pela Vercel às 22h de Brasília com `Authorization: Bearer
+CRON_SECRET` (sem a variável, responde sempre `401`). Grava o pico de
+jogadores do Deadlock, as horas dos perfis das contas aprovadas (só com
+`STEAM_API_KEY`) e envia os avisos do Discord. Rodar duas vezes no dia não
+duplica nada.
 
 ## `client/src/api.ts` — o que o agente do cliente precisa saber
 
@@ -921,7 +940,7 @@ mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
 
 ## Deploy (Vercel)
 
-- `vercel.json` é mínimo: só fixa `maxDuration: 60` nas duas functions
+- `vercel.json` define rotas do SPA, cabeçalhos de segurança, o cron e `maxDuration`
   (o `op=stats` do Deadlock pode percorrer milhares de partidas; o padrão
   de 15s do plano Hobby seria curto demais). O resto é o padrão da Vercel
   (ela compila o TypeScript de `api/` sozinha — **não há `dependencies` de
@@ -929,7 +948,7 @@ mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
   `devDependencies` para `npm run typecheck`).
 - Variável de ambiente (opcional, mas recomendada): `STEAM_API_KEY` — a
   chave do servidor. Sem ela, cada chamada precisa de `apiKey` no corpo.
-- Sem banco, sem cron, sem segredo em código.
+- `CRON_SECRET`: obrigatória para o cron diário. Sem segredo em código.
 
 ## Diferenças para o app original (resumo)
 
@@ -938,8 +957,8 @@ mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
 | Arte em blobs (`capsuleBlobKey`/`heroBlobKey`/`avatarBlobKey`) | URLs diretas do Steam CDN (`capsuleUrl`/`heroUrl`/`avatarUrl`) — mesmos nomes de campo da **resposta** |
 | Arte de herói/item Deadlock em blobs | URLs diretas (`iconUrl`/`cardUrl`) |
 | Sons baixados para blobs | URLs diretas do CDN de sons (`heroLineUrl`/`patronLineUrl`/`themeUrl` + aliases `heroUrl`/`patronUrl`) |
-| `snapshots` do banco (180 dias) | `snapshots: []` + `daily: []`; cliente acumula em `localStorage` |
-| Cache Deadlock 6h no banco | Redis, 6h, lido depois do login |
+| `snapshots` do banco (180 dias) | Redis, um por dia (730 dias), somado ao `localStorage` |
+| Cache Deadlock 6h no banco | Redis, prazo por operação, lido depois do login |
 | Cache dashboard 10 min + refresh diário | sem cache — cada chamada lê ao vivo |
 | `saveSettings` / `removeSettings` (persistiam chave) | **não existem** — a chave vive no `localStorage` do cliente e vai por chamada |
 | `getDashboard` devolvia dados em cache + status de refresh | devolve dados frescos + `status` "fresco" (mesmo shape) |
