@@ -15,7 +15,7 @@
 //     do usuário no Redis (não do conteúdo da sessão): conta rejeitada
 //     ou pendente perde o acesso mesmo com o cookie ainda válido.
 
-import {
+import { createHash,
   randomBytes,
   scrypt as scryptCb,
   timingSafeEqual,
@@ -58,6 +58,8 @@ export interface AuthUser {
   email: string;
   /** Hash scrypt — nunca sai do servidor (ver hashPassword). */
   passwordHash: string;
+  /** Sessões criadas antes disto não valem mais (ISO). */
+  sessionsValidAfter?: string;
   role: UserRole;
   status: UserStatus;
   /** SteamID64 informado no cadastro (opcional, pode ser null). */
@@ -107,6 +109,11 @@ export function emailKey(email: string): string {
 
 export function sessionKey(token: string): string {
   return `msauth:session:${token}`;
+}
+
+/** O link guarda o token; o banco, só o hash dele. */
+export function resetKey(token: string): string {
+  return `msauth:reset:${createHash("sha256").update(token).digest("hex")}`;
 }
 
 export function profilesKey(userId: string): string {
@@ -290,6 +297,8 @@ export async function getSessionUser(req: {
   } catch {
     return null;
   }
+  // Trocar a senha encerra todas as sessões abertas antes dela.
+  if (user.sessionsValidAfter && session.createdAt < user.sessionsValidAfter) return null;
   return { user, token };
 }
 

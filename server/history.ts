@@ -2,19 +2,7 @@
 // jogadores do Deadlock. Nenhuma API devolve esse passado.
 
 import { kvGet, kvSet } from "./kv.js";
-
-export interface HoursDay {
-  day: string;
-  totalMinutes: number;
-  minutes2weeks: number;
-  gameCount: number;
-  level: number | null;
-}
-
-export interface PeakDay {
-  day: string;
-  peak: number;
-}
+import type { HoursDay, PeakDay } from "../shared/deadlock.js";
 
 const MAX_DAYS = 730;
 const PEAKS_KEY = "hist:players:deadlock";

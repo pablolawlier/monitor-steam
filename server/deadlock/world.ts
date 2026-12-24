@@ -1,18 +1,13 @@
 // O jogo como um todo: pulso, tendência dos heróis e a régua de desempenho.
 
-import { loadPeaks, saoPauloDay, type PeakDay } from "../history.js";
+import { loadPeaks, saoPauloDay } from "../history.js";
 import { timeoutSignal } from "../http.js";
 import { remember } from "../responseCache.js";
 import { DAY, deadlockGet, numField, rowsOf } from "./client.js";
 import { currentSeason } from "./window.js";
+import type { BenchmarkMetric, Concurrent, PulseResponse, TrendsResponse, BenchmarkResponse } from "../../shared/deadlock.js";
 
 const DEADLOCK_APPID = 1422450;
-
-export interface Concurrent {
-  current: number;
-  peak24h: number;
-  asOf: string;
-}
 
 /** Jogadores simultâneos, da lista oficial dos 100 mais jogados da Steam
  *  (GetNumberOfCurrentPlayers não funciona para o Deadlock). */
@@ -36,16 +31,6 @@ export function fetchConcurrent(): Promise<Concurrent> {
   });
 }
 
-export interface PulseResponse {
-  available: boolean;
-  error: string | null;
-  concurrent: Concurrent | null;
-  /** Partidas registradas pela API comunitária por dia, só dias fechados. */
-  matchesPerDay: { day: string; matches: number }[];
-  /** Picos guardados pelo próprio app, um por dia. */
-  peaks: PeakDay[];
-}
-
 export async function handlePulse(): Promise<PulseResponse> {
   const since = Math.floor(Date.now() / 1000 / DAY - 31) * DAY;
   const [concurrent, stats, peaks] = await Promise.all([
@@ -67,14 +52,6 @@ export async function handlePulse(): Promise<PulseResponse> {
     matchesPerDay,
     peaks: peaks.filter((p) => p.day <= saoPauloDay()).slice(-90),
   };
-}
-
-export interface TrendsResponse {
-  available: boolean;
-  error: string | null;
-  /** Início de cada semana (unix), mais antiga primeiro. */
-  weeks: number[];
-  heroes: { heroId: number; winRate: (number | null)[]; pickRate: (number | null)[] }[];
 }
 
 /** Win rate e escolha por semana, só semanas completas da temporada. */
@@ -127,18 +104,10 @@ export async function handleTrends(): Promise<TrendsResponse> {
   }
 }
 
-export const BENCHMARK_METRICS = ["net_worth_per_min", "kills", "deaths", "assists", "last_hits", "kda"] as const;
+const BENCHMARK_METRICS: BenchmarkMetric[] = [
+  "net_worth_per_min", "kills", "deaths", "assists", "last_hits", "kda",
+];
 const PERCENTILES = [1, 5, 10, 25, 50, 75, 90, 95, 99] as const;
-
-export interface BenchmarkResponse {
-  available: boolean;
-  error: string | null;
-  heroId: number;
-  /** Tier de rank comparado, ou null = todos. */
-  tier: number | null;
-  /** Por métrica: pontos [percentil, valor] de UMA partida. */
-  metrics: Partial<Record<(typeof BENCHMARK_METRICS)[number], [number, number][]>>;
-}
 
 export async function handleBenchmark(heroId: number, tier: number | null): Promise<BenchmarkResponse> {
   try {
