@@ -337,6 +337,11 @@ export interface HeroMetaItem {
   /** Share of the hero's player-matches where it was bought (0-1). */
   pickRate: number;
   avgBuyTimeS: number | null;
+  /** Share of purchases later sold (0-1), or null when unknown. */
+  sellRate?: number | null;
+  avgSellTimeS?: number | null;
+  /** Average buy time as a share of match duration (0-1), or null. */
+  avgBuyTimeRelative?: number | null;
 }
 
 export interface HeroMetaAbilityOrder {
@@ -345,6 +350,11 @@ export interface HeroMetaAbilityOrder {
   wins: number;
   winRate: number;
   players: number;
+  /** Average game time (s) of each upgrade in the sequence, or []. */
+  avgUpgradeTimesS?: number[];
+  kills?: number;
+  deaths?: number;
+  assists?: number;
 }
 
 export interface HeroMeta {
@@ -433,6 +443,192 @@ export interface MatchCardSoundsArgs {
   variant?: number;
 }
 
+// ---------------------------------------------------------------------------
+// Deadlock hero glossary (tab "Deadlock") — same edge 24h + localStorage
+// pattern as hero-meta. None of these need a Steam key.
+// ---------------------------------------------------------------------------
+
+export interface HeroRosterHero {
+  heroId: number;
+  name: string;
+  complexity: number | null;
+  heroType: string | null;
+  tags: string[];
+  gunTag: string | null;
+  iconUrl: string | null;
+  cardUrl: string | null;
+  colorHex: string | null;
+  matches: number;
+  wins: number;
+  winRate: number;
+  pickRate: number;
+  kda: number;
+  avgKills: number;
+  avgDeaths: number;
+  avgAssists: number;
+  accuracy: number;
+  banRate: number | null;
+  banMatches: number;
+}
+
+export interface HeroRoster {
+  available: boolean;
+  error: string | null;
+  heroes: HeroRosterHero[];
+  totalMatches: number;
+  windowStart: string | null;
+  updatedAt: string | null;
+}
+
+/** All 44 playable heroes with meta stats and ban rate (Season 2). */
+export async function getHeroRoster(): Promise<HeroRoster> {
+  return requestJson<HeroRoster>(apiUrl("/api/deadlock?op=hero-roster"));
+}
+
+export interface HeroProfileAbility {
+  abilityId: number;
+  name: string;
+  iconUrl: string | null;
+  startTrained: boolean;
+  /** Plain text — the server strips the API's inline HTML/SVG. */
+  description: string;
+  tier2: string | null;
+  tier3: string | null;
+  properties: { label: string; value: string }[];
+}
+
+export interface HeroProfile {
+  heroId: number;
+  heroName: string;
+  available: boolean;
+  error: string | null;
+  complexity: number | null;
+  heroType: string | null;
+  tags: string[];
+  gunTag: string | null;
+  gender: string | null;
+  colorHex: string | null;
+  lore: string | null;
+  iconUrl: string | null;
+  cardUrl: string | null;
+  startingStats: { label: string; value: number }[];
+  levelUp: { label: string; value: number }[];
+  abilities: HeroProfileAbility[];
+  updatedAt: string | null;
+}
+
+/** Identity + abilities of one hero (descriptions sanitized server-side). */
+export async function getHeroProfile(args: { heroId: number }): Promise<HeroProfile> {
+  const qs = new URLSearchParams({ op: "hero-profile", heroId: String(args.heroId) });
+  return requestJson<HeroProfile>(apiUrl(`/api/deadlock?${qs}`));
+}
+
+export interface HeroCounterRow {
+  enemyHeroId: number;
+  winRate: number;
+  matches: number;
+  kda: number;
+  enemyKda: number;
+  soulDiffPerMatch: number;
+}
+
+export interface HeroCounters {
+  heroId: number;
+  available: boolean;
+  error: string | null;
+  worst: HeroCounterRow[];
+  best: HeroCounterRow[];
+  windowStart: string | null;
+  updatedAt: string | null;
+}
+
+/** 5 hardest + 5 easiest matchups for one hero (Season 2). */
+export async function getHeroCounters(args: { heroId: number }): Promise<HeroCounters> {
+  const qs = new URLSearchParams({ op: "hero-counters", heroId: String(args.heroId) });
+  return requestJson<HeroCounters>(apiUrl(`/api/deadlock?${qs}`));
+}
+
+export interface HeroSynergyRow {
+  otherHeroId: number;
+  winRate: number;
+  matches: number;
+}
+
+export interface HeroSynergy {
+  heroId: number;
+  available: boolean;
+  error: string | null;
+  topDuos: HeroSynergyRow[];
+  windowStart: string | null;
+  updatedAt: string | null;
+}
+
+/** Top 5 same-team duos for one hero (Season 2). */
+export async function getHeroSynergy(args: { heroId: number }): Promise<HeroSynergy> {
+  const qs = new URLSearchParams({ op: "hero-synergy", heroId: String(args.heroId) });
+  return requestJson<HeroSynergy>(apiUrl(`/api/deadlock?${qs}`));
+}
+
+export interface HeroMaxFirstRow {
+  abilityId: number;
+  name: string;
+  iconUrl: string | null;
+  matches: number;
+  winRate: number;
+  players: number;
+}
+
+export interface HeroMaxFirst {
+  heroId: number;
+  available: boolean;
+  error: string | null;
+  first: HeroMaxFirstRow[];
+  unmaxed: { matches: number; winRate: number } | null;
+  windowStart: string | null;
+  updatedAt: string | null;
+}
+
+/** Which ability players max first with one hero (Season 2). */
+export async function getHeroMaxFirst(args: { heroId: number }): Promise<HeroMaxFirst> {
+  const qs = new URLSearchParams({ op: "hero-max-first", heroId: String(args.heroId) });
+  return requestJson<HeroMaxFirst>(apiUrl(`/api/deadlock?${qs}`));
+}
+
+export interface HeroVsItem {
+  itemId: number;
+  name: string;
+  slotType: string | null;
+  tier: number | null;
+  iconUrl: string | null;
+  matches: number;
+  wins: number;
+  winRate: number;
+  avgBuyTimeS: number | null;
+}
+
+export interface HeroVsItems {
+  heroId: number;
+  enemyHeroId: number;
+  available: boolean;
+  error: string | null;
+  items: HeroVsItem[];
+  windowStart: string | null;
+  updatedAt: string | null;
+}
+
+/** Top items bought with one hero in matches against one enemy hero. */
+export async function getHeroVsItems(args: {
+  heroId: number;
+  enemyHeroId: number;
+}): Promise<HeroVsItems> {
+  const qs = new URLSearchParams({
+    op: "hero-vs-items",
+    heroId: String(args.heroId),
+    enemyId: String(args.enemyHeroId),
+  });
+  return requestJson<HeroVsItems>(apiUrl(`/api/deadlock?${qs}`));
+}
+
 /** Voice lines + title theme for one animated Deadlock match card. */
 export async function getMatchCardSounds(args: MatchCardSoundsArgs): Promise<MatchCardSounds> {
   const qs = new URLSearchParams({
@@ -507,6 +703,49 @@ export async function getAchievementsHub(
   return postSteam<AchievementsHubResponse>("achievements-hub", {
     steamId: args.steamId,
     appids: args.appids,
+    apiKey: args.apiKey,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Steam friends list (tab "Comparar") — the selector that lets the user
+// pick 2-4 friends to compare. The server resolves names/avatars/
+// visibility via GetPlayerSummaries; each friend's library is read later
+// by the client with op "dashboard" per friend, with the same key.
+// ---------------------------------------------------------------------------
+
+/** Profile visibility, from Steam's `communityvisibilitystate`. */
+export type FriendVisibility = "public" | "friends-only" | "private" | "unknown";
+
+export interface SteamFriend {
+  steamid: string;
+  name: string;
+  /** Direct Steam CDN avatar URL, or null when Steam didn't return one. */
+  avatar: string | null;
+  profileUrl: string | null;
+  visibility: FriendVisibility;
+  /** Unix epoch seconds of when the friendship started, or null. */
+  friendSince: number | null;
+}
+
+export interface FriendsResponse {
+  steamId: string;
+  /** Number of friends returned in `friends`. */
+  total: number;
+  /** In the order Steam returned them (order they were added). */
+  friends: SteamFriend[];
+}
+
+export interface FriendsArgs {
+  steamId: string;
+  /** Optional: overrides the server env key STEAM_API_KEY for this call. */
+  apiKey?: string;
+}
+
+/** The Steam friends list of one profile (name/avatar/visibility per friend). */
+export async function getFriends(args: FriendsArgs): Promise<FriendsResponse> {
+  return postSteam<FriendsResponse>("friends", {
+    steamId: args.steamId,
     apiKey: args.apiKey,
   });
 }
@@ -798,4 +1037,158 @@ export function saveCachedBuildDetail(
   } catch {
     // storage full/blocked: the detail just fetches live next time
   }
+}
+
+// ---------------------------------------------------------------------------
+// Cached glossary payloads in localStorage (last good fetch).
+// Same pattern as hero-meta: analytics refresh daily upstream, so one
+// day of cache is plenty and the tab renders instantly when switching
+// heroes. The roster is global (no hero id in the key); the rest are
+// per hero (vs-items per hero pair). Only `available` payloads cached.
+// ---------------------------------------------------------------------------
+
+interface GlossaryCacheEntry<T> {
+  savedAt: number;
+  data: T;
+}
+
+function loadCachedGlossary<T>(
+  key: string,
+  isValid: (data: T) => boolean,
+): { data: T; savedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const entry = parsed as GlossaryCacheEntry<T>;
+    if (typeof entry.savedAt !== "number") return null;
+    if (typeof entry.data !== "object" || entry.data === null) return null;
+    if (!isValid(entry.data)) return null;
+    return { data: entry.data, savedAt: entry.savedAt };
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedGlossary<T>(key: string, data: T, isValid: (data: T) => boolean): void {
+  if (!isValid(data)) return;
+  try {
+    const entry: GlossaryCacheEntry<T> = { savedAt: Date.now(), data };
+    localStorage.setItem(key, JSON.stringify(entry));
+  } catch {
+    // storage full/blocked: the tab just fetches live next time
+  }
+}
+
+const HERO_ROSTER_CACHE_KEY = "monitor-steam:hero-roster";
+const HERO_PROFILE_CACHE_KEY = "monitor-steam:hero-profile";
+const HERO_COUNTERS_CACHE_KEY = "monitor-steam:hero-counters";
+const HERO_SYNERGY_CACHE_KEY = "monitor-steam:hero-synergy";
+const HERO_MAX_FIRST_CACHE_KEY = "monitor-steam:hero-max-first";
+const HERO_VS_ITEMS_CACHE_KEY = "monitor-steam:hero-vs-items";
+
+export function loadCachedHeroRoster(): { data: HeroRoster; savedAt: number } | null {
+  return loadCachedGlossary<HeroRoster>(
+    HERO_ROSTER_CACHE_KEY,
+    (d) => d.available && Array.isArray(d.heroes),
+  );
+}
+
+export function saveCachedHeroRoster(roster: HeroRoster): void {
+  saveCachedGlossary<HeroRoster>(
+    HERO_ROSTER_CACHE_KEY,
+    roster,
+    (d) => d.available && Array.isArray(d.heroes),
+  );
+}
+
+export function loadCachedHeroProfile(
+  heroId: number,
+): { data: HeroProfile; savedAt: number } | null {
+  return loadCachedGlossary<HeroProfile>(
+    `${HERO_PROFILE_CACHE_KEY}:${heroId}`,
+    (d) => d.available && Array.isArray(d.abilities),
+  );
+}
+
+export function saveCachedHeroProfile(heroId: number, profile: HeroProfile): void {
+  saveCachedGlossary<HeroProfile>(
+    `${HERO_PROFILE_CACHE_KEY}:${heroId}`,
+    profile,
+    (d) => d.available && Array.isArray(d.abilities),
+  );
+}
+
+export function loadCachedHeroCounters(
+  heroId: number,
+): { data: HeroCounters; savedAt: number } | null {
+  return loadCachedGlossary<HeroCounters>(
+    `${HERO_COUNTERS_CACHE_KEY}:${heroId}`,
+    (d) => d.available && Array.isArray(d.worst) && Array.isArray(d.best),
+  );
+}
+
+export function saveCachedHeroCounters(heroId: number, counters: HeroCounters): void {
+  saveCachedGlossary<HeroCounters>(
+    `${HERO_COUNTERS_CACHE_KEY}:${heroId}`,
+    counters,
+    (d) => d.available && Array.isArray(d.worst) && Array.isArray(d.best),
+  );
+}
+
+export function loadCachedHeroSynergy(
+  heroId: number,
+): { data: HeroSynergy; savedAt: number } | null {
+  return loadCachedGlossary<HeroSynergy>(
+    `${HERO_SYNERGY_CACHE_KEY}:${heroId}`,
+    (d) => d.available && Array.isArray(d.topDuos),
+  );
+}
+
+export function saveCachedHeroSynergy(heroId: number, synergy: HeroSynergy): void {
+  saveCachedGlossary<HeroSynergy>(
+    `${HERO_SYNERGY_CACHE_KEY}:${heroId}`,
+    synergy,
+    (d) => d.available && Array.isArray(d.topDuos),
+  );
+}
+
+export function loadCachedHeroMaxFirst(
+  heroId: number,
+): { data: HeroMaxFirst; savedAt: number } | null {
+  return loadCachedGlossary<HeroMaxFirst>(
+    `${HERO_MAX_FIRST_CACHE_KEY}:${heroId}`,
+    (d) => d.available && Array.isArray(d.first),
+  );
+}
+
+export function saveCachedHeroMaxFirst(heroId: number, maxFirst: HeroMaxFirst): void {
+  saveCachedGlossary<HeroMaxFirst>(
+    `${HERO_MAX_FIRST_CACHE_KEY}:${heroId}`,
+    maxFirst,
+    (d) => d.available && Array.isArray(d.first),
+  );
+}
+
+export function loadCachedHeroVsItems(
+  heroId: number,
+  enemyHeroId: number,
+): { data: HeroVsItems; savedAt: number } | null {
+  return loadCachedGlossary<HeroVsItems>(
+    `${HERO_VS_ITEMS_CACHE_KEY}:${heroId}:${enemyHeroId}`,
+    (d) => d.available && Array.isArray(d.items),
+  );
+}
+
+export function saveCachedHeroVsItems(
+  heroId: number,
+  enemyHeroId: number,
+  vsItems: HeroVsItems,
+): void {
+  saveCachedGlossary<HeroVsItems>(
+    `${HERO_VS_ITEMS_CACHE_KEY}:${heroId}:${enemyHeroId}`,
+    vsItems,
+    (d) => d.available && Array.isArray(d.items),
+  );
 }

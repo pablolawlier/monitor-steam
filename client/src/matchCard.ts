@@ -7,10 +7,11 @@
 // souls Deadlock pays out for helping on a kill) that spiral up and
 // orbit the assists counter. Stat chips stagger in last. The same
 // frame function drives the in-page looping preview, the recorded
-// video (canvas.captureStream + MediaRecorder) and the PNG of the
-// final frame. Images come from direct CDN URLs (Steam CDN and the
-// Deadlock assets CDN, both with Access-Control-Allow-Origin: *),
-// loaded with crossOrigin="anonymous", so the canvas stays untainted.
+// video (WebCodecs + mp4-muxer where supported, MediaRecorder as a
+// fallback) and the PNG of the final frame. Images come from direct
+// CDN URLs (Steam CDN and the Deadlock assets CDN, both with
+// Access-Control-Allow-Origin: *), loaded with
+// crossOrigin="anonymous", so the canvas stays untainted.
 //
 // Sound: the match patron's praise line (which names the hero)
 // opens the card as the hero name lands, and the hero's selection
@@ -22,6 +23,8 @@
 // or looping the card restarts both together on the same beat.
 // The recorded video mixes the same schedule in with WebAudio and
 // holds the finished frame until the last line finishes.
+
+import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 
 export type MatchCardFormat = "retrato" | "story";
 
@@ -993,7 +996,7 @@ function voiceTimings(heroDurationMs: number | null, patronDurationMs: number | 
  * then plays silent instead of failing.
  */
 async function decodeMatchCardSounds(
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   sounds: MatchCardSounds | null | undefined,
 ): Promise<DecodedMatchCardSounds | null> {
   if (!sounds || (!sounds.heroLineUrl && !sounds.patronLineUrl && !sounds.themeUrl)) {
@@ -1041,7 +1044,7 @@ const THEME_DUCKED_GAIN = 0.16;
  * MediaStreamDestination when recording.
  */
 function scheduleDecodedSounds(
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   destination: AudioNode,
   decoded: DecodedMatchCardSounds,
   startAtCtxTime: number,
@@ -1220,9 +1223,462 @@ export async function prepareMatchCardSounds(
   };
 }
 
+// --- Recorded-video engines ------------------------------------------------
+// Why two engines: Chrome's MediaRecorder (126+) writes fragmented MP4
+// with `mvhd duration = 0` and no fix-up, so any player that does not
+// scan every fragment reads only the first one (~3.4s) — and the WebM
+// path it used to take needs a hand-rolled Duration + Cues rebuild to
+// survive Android galleries. The primary engine below encodes the
+// card frame by frame with WebCodecs (VideoEncoder H.264 + AudioEncoder
+// AAC) and muxes a real MP4 with mp4-muxer: `moov` up front (faststart),
+// a correct `mvhd` duration, and a keyframe every second, so any
+// parser reads the right length from the header alone. MediaRecorder
+// stays as the fallback for browsers without WebCodecs (and for Safari
+// 16.4–25 with sound, where VideoEncoder exists but AudioEncoder only
+// arrived in Safari 26).
+//
+// Support matrix (checked at runtime with isConfigSupported, never by
+// version sniffing — the only version-dependent branch is the bare
+// "video/mp4" mime, see below):
+//   VideoEncoder/VideoFrame: Chrome/Edge 94+, Firefox desktop 130+,
+//     Safari 16.4+
+//   AudioEncoder/AudioData:  Chrome/Edge 94+, Firefox desktop 130+,
+//     Safari 26+ (Safari 16.4–25 is video-only)
+//   MediaRecorder fallback:  everywhere else, incl. Firefox Android.
+//
+// Frame rate of the recorded video. The animation itself is a pure
+// function of t (drawMatchCardFrame clamps t to the animation end),
+// so frames carry explicit timestamps and the loop can catch up
+// after a throttled tick instead of losing frames — see
+// recordMatchCardVideoWebCodecs.
+const VIDEO_FPS = 30;
+const VIDEO_FRAME_MS = 1000 / VIDEO_FPS;
+/** Keyframe every second, so seeking lands on a clean frame. */
+const VIDEO_KEYFRAME_EVERY = VIDEO_FPS;
+/** Bitrate of the H.264 track (same as the old MediaRecorder setting). */
+const VIDEO_BITRATE = 10_000_000;
+/** Sample rate of the rendered mix and the AAC track. */
+const AUDIO_SAMPLE_RATE = 48000;
+/** Bitrate of the AAC track (same as the old MediaRecorder setting). */
+const AUDIO_BITRATE = 128_000;
+
+export type MatchCardVideoEngine = "webcodecs" | "mediarecorder";
+
+export interface MatchCardVideoResult {
+  blob: Blob;
+  ext: string;
+  withSound: boolean;
+  /** Which engine produced the file (for the UI note and diagnostics). */
+  engine: MatchCardVideoEngine;
+  /** True when the tab was hidden at any point during the recording. */
+  hiddenDuringRecording: boolean;
+}
+
+/** VideoEncoder + VideoFrame present (Chrome 94+, Firefox 130+, Safari 16.4+). */
+function webCodecsVideoSupported(): boolean {
+  return (
+    typeof VideoEncoder !== "undefined" &&
+    typeof VideoFrame !== "undefined" &&
+    typeof VideoEncoder.isConfigSupported === "function"
+  );
+}
+
+/** AudioEncoder + AudioData present (Chrome 94+, Firefox 130+, Safari 26+). */
+function webCodecsAudioSupported(): boolean {
+  return (
+    typeof AudioEncoder !== "undefined" &&
+    typeof AudioData !== "undefined" &&
+    typeof AudioEncoder.isConfigSupported === "function"
+  );
+}
+
+/** H.264 profiles the encoder accepts, best first (High L4.0 matches the old mime). */
+const AVC_CODEC_CANDIDATES = ["avc1.640028", "avc1.64002a", "avc1.4d0028", "avc1.420028"];
+
+async function pickAvcConfig(
+  width: number,
+  height: number,
+): Promise<VideoEncoderConfig | null> {
+  for (const codec of AVC_CODEC_CANDIDATES) {
+    const config: VideoEncoderConfig = {
+      codec,
+      width,
+      height,
+      bitrate: VIDEO_BITRATE,
+      framerate: VIDEO_FPS,
+      // AVCC (length-prefixed NAL units) is what mp4-muxer expects;
+      // without it the encoder may emit Annex B, which muxes badly.
+      avc: { format: "avc" },
+    };
+    try {
+      const support = await VideoEncoder.isConfigSupported(config);
+      if (support.supported) return config;
+    } catch {
+      // keep probing
+    }
+  }
+  return null;
+}
+
+async function pickAacConfig(): Promise<AudioEncoderConfig | null> {
+  const config: AudioEncoderConfig = {
+    codec: "mp4a.40.2",
+    sampleRate: AUDIO_SAMPLE_RATE,
+    numberOfChannels: 2,
+    bitrate: AUDIO_BITRATE,
+  };
+  try {
+    const support = await AudioEncoder.isConfigSupported(config);
+    if (support.supported) return config;
+  } catch {
+    // fall through to the configure probe
+  }
+  // isConfigSupported is a hint, not the verdict: Chromium's AAC
+  // capability query can say "no" on Linux while configure() +
+  // encode() still work — and, worse, configure() does NOT throw for
+  // an unsupported codec: the failure arrives async through the
+  // encoder's error callback ("NotSupportedError: Unsupported codec
+  // type", measured on Chromium 158/Linux, where neither mp4a.40.2
+  // nor mp4a.40.5 encodes). So the probe must encode one silent AAC
+  // frame and wait for a real output chunk (or the error / flush),
+  // not just configure(). A configure-only probe gives a false
+  // positive here and the recording then fails halfway through.
+  return (await probeAacEncode(config)) ? config : null;
+}
+
+/**
+ * Encodes one silent AAC frame and reports whether a real output
+ * chunk comes out. Resolves false on encoder error, flush failure,
+ * or a 3s timeout (an encoder that buffers without emitting and
+ * without failing resolves false once flush settles with no chunks).
+ */
+async function probeAacEncode(config: AudioEncoderConfig): Promise<boolean> {
+  return await new Promise<boolean>((resolve) => {
+    let settled = false;
+    let chunks = 0;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      try {
+        encoder.close();
+      } catch {
+        // already closed / errored
+      }
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => done(false), 3000);
+    const encoder = new AudioEncoder({
+      output: () => {
+        chunks++;
+      },
+      error: () => done(false),
+    });
+    try {
+      encoder.configure(config);
+      const data = new Float32Array(1024 * config.numberOfChannels);
+      const audioData = new AudioData({
+        format: "f32-planar",
+        sampleRate: config.sampleRate,
+        numberOfFrames: 1024,
+        numberOfChannels: config.numberOfChannels,
+        timestamp: 0,
+        data,
+      });
+      try {
+        encoder.encode(audioData);
+      } finally {
+        audioData.close();
+      }
+      void encoder
+        .flush()
+        .then(() => done(chunks > 0))
+        .catch(() => done(false));
+    } catch {
+      done(false);
+    }
+  });
+}
+
+/**
+ * Renders the card's whole mix (patron line, hero line, theme bed with
+ * the same ducking envelope as the preview) into one buffer with an
+ * OfflineAudioContext — no real-time playback, no autoplay gesture
+ * needed, and the timeline starts exactly at t=0 like the video
+ * frames do.
+ */
+async function renderCardAudioOffline(
+  decoded: DecodedMatchCardSounds,
+): Promise<AudioBuffer> {
+  const length = Math.max(
+    1,
+    Math.ceil((decoded.totalMs / 1000) * AUDIO_SAMPLE_RATE),
+  );
+  const ctx = new OfflineAudioContext(2, length, AUDIO_SAMPLE_RATE);
+  scheduleDecodedSounds(ctx, ctx.destination, decoded, 0);
+  return ctx.startRendering();
+}
+
+/**
+ * Feeds a rendered mix into an AudioEncoder in 1024-sample chunks
+ * (one AAC frame each) with exact microsecond timestamps from t=0.
+ */
+async function encodeRenderedAudio(
+  rendered: AudioBuffer,
+  encoder: AudioEncoder,
+): Promise<void> {
+  const channels = rendered.numberOfChannels;
+  const channelData: Float32Array[] = [];
+  for (let c = 0; c < channels; c++) channelData.push(rendered.getChannelData(c));
+  const FRAME_SAMPLES = 1024;
+  for (let offset = 0; offset < rendered.length; offset += FRAME_SAMPLES) {
+    const frames = Math.min(FRAME_SAMPLES, rendered.length - offset);
+    // f32-planar layout: all of channel 0, then all of channel 1.
+    const data = new Float32Array(frames * channels);
+    for (let c = 0; c < channels; c++) {
+      data.set(channelData[c]!.subarray(offset, offset + frames), c * frames);
+    }
+    const audioData = new AudioData({
+      format: "f32-planar",
+      sampleRate: rendered.sampleRate,
+      numberOfFrames: frames,
+      numberOfChannels: channels,
+      timestamp: Math.round((offset / rendered.sampleRate) * 1e6),
+      data,
+    });
+    try {
+      encoder.encode(audioData);
+    } finally {
+      audioData.close();
+    }
+    // Don't let the queue grow unbounded while the video loop runs.
+    // Microtask yield, not a timer: setTimeout(0) in a hidden tab is
+    // throttled to 1 Hz and would stall the whole recording.
+    if (encoder.encodeQueueSize >= 8) {
+      await Promise.resolve();
+    }
+  }
+  await encoder.flush();
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Primary engine: deterministic WebCodecs recording.
+ *
+ * The animation is a pure function of t, so every frame is drawn at
+ * its own exact timestamp (i * 1000/30 ms) and encoded with that
+ * timestamp — the file's timeline never depends on how fast the page
+ * actually drew. When the tab is hidden, timers are throttled to ~1 Hz
+ * and the loop wakes up late; instead of losing those frames (the old
+ * MediaRecorder failure — 69 frames instead of 320), it draws and
+ * encodes all the missed frames immediately on waking (catch-up).
+ * The video still takes ~10.7s of wall time when visible and comes
+ * out with exactly the right frame count and duration when hidden;
+ * only the wall time grows. Keyframes go in every second.
+ *
+ * Audio (when requested) is rendered offline first and encoded to AAC
+ * with exact timestamps, so voice lines and theme land on the same
+ * t=0 as the picture — no drift, no MediaStream clock to fight.
+ */
+async function recordMatchCardVideoWebCodecs(
+  data: MatchCardData,
+  format: MatchCardFormat,
+  onProgress: ((progress: number) => void) | undefined,
+  sounds: MatchCardSounds | null | undefined,
+): Promise<MatchCardVideoResult> {
+  const wantsSound = Boolean(
+    sounds && (sounds.heroLineUrl || sounds.patronLineUrl || sounds.themeUrl),
+  );
+  const avcConfig = await pickAvcConfig(
+    MATCH_CARD_SIZES[format].w,
+    MATCH_CARD_SIZES[format].h,
+  );
+  if (!avcConfig) throw new Error("no-avc");
+  let aacConfig: AudioEncoderConfig | null = null;
+  if (wantsSound) {
+    if (!webCodecsAudioSupported()) throw new Error("no-audioencoder");
+    aacConfig = await pickAacConfig();
+    if (!aacConfig) throw new Error("no-aac");
+  }
+
+  const prepared = await prepareMatchCard(data);
+  const { w, h } = MATCH_CARD_SIZES[format];
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  drawMatchCardFrame(canvas, prepared, 0);
+
+  // Decode + render the mix before the first frame: decoding works
+  // while the context is suspended, so no gesture is needed here.
+  // Any audio failure falls back to the silent card instead of
+  // failing the download (same as the old MediaRecorder path).
+  let renderedAudio: AudioBuffer | null = null;
+  let totalMs = SILENT_TOTAL_MS;
+  if (wantsSound) {
+    try {
+      const decodeCtx = new OfflineAudioContext(2, 1, AUDIO_SAMPLE_RATE);
+      const decoded = await decodeMatchCardSounds(decodeCtx, sounds);
+      if (decoded) {
+        totalMs = decoded.totalMs;
+        renderedAudio = await renderCardAudioOffline(decoded);
+      }
+    } catch {
+      renderedAudio = null;
+      totalMs = SILENT_TOTAL_MS;
+    }
+  }
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: "avc", width: w, height: h, frameRate: VIDEO_FPS },
+    ...(renderedAudio
+      ? {
+          audio: {
+            codec: "aac",
+            numberOfChannels: renderedAudio.numberOfChannels,
+            sampleRate: renderedAudio.sampleRate,
+          },
+        }
+      : {}),
+    // moov up front with the real duration (faststart); the whole
+    // file is ~10s, so holding it in memory is cheap.
+    fastStart: "in-memory",
+    firstTimestampBehavior: "offset",
+  });
+
+  let encodeError: Error | null = null;
+  let videoChunks = 0;
+  const videoEncoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      try {
+        muxer.addVideoChunk(chunk, meta);
+        videoChunks++;
+      } catch (e) {
+        encodeError = e instanceof Error ? e : new Error(String(e));
+      }
+    },
+    error: (e) => {
+      encodeError = e instanceof Error ? e : new Error(String(e));
+    },
+  });
+  let audioEncoder: AudioEncoder | null = null;
+  let audioChunks = 0;
+  if (renderedAudio && aacConfig) {
+    audioEncoder = new AudioEncoder({
+      output: (chunk, meta) => {
+        try {
+          muxer.addAudioChunk(chunk, meta);
+          audioChunks++;
+        } catch (e) {
+          encodeError = e instanceof Error ? e : new Error(String(e));
+        }
+      },
+      error: (e) => {
+        encodeError = e instanceof Error ? e : new Error(String(e));
+      },
+    });
+  }
+
+  let hiddenDuringRecording = false;
+  const onVisibility = () => {
+    if (document.hidden) hiddenDuringRecording = true;
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  try {
+    videoEncoder.configure(avcConfig);
+    if (audioEncoder && aacConfig && renderedAudio) {
+      audioEncoder.configure(aacConfig);
+      await encodeRenderedAudio(renderedAudio, audioEncoder);
+      if (encodeError) throw encodeError;
+      // A configured encoder that yields no chunks (e.g. a codec the
+      // query misreported) must not produce a silent "with sound"
+      // file: fall back to MediaRecorder instead.
+      if (audioChunks === 0) throw new Error("no-audio-chunks");
+    }
+
+    const totalFrames = Math.ceil(totalMs / VIDEO_FRAME_MS);
+    const start = performance.now();
+    let frameIndex = 0;
+    while (frameIndex < totalFrames) {
+      const targetMs = frameIndex * VIDEO_FRAME_MS;
+      const nowMs = performance.now() - start;
+      if (nowMs < targetMs) await sleep(targetMs - nowMs);
+      // Catch-up: encode every frame whose time has come, including
+      // all the ones missed while the tab was hidden.
+      while (
+        frameIndex < totalFrames &&
+        performance.now() - start >= frameIndex * VIDEO_FRAME_MS
+      ) {
+        const tMs = frameIndex * VIDEO_FRAME_MS;
+        drawMatchCardFrame(canvas, prepared, tMs);
+        const timestampUs = Math.round(tMs * 1000);
+        const frame = new VideoFrame(canvas, {
+          timestamp: timestampUs,
+          duration: Math.round(VIDEO_FRAME_MS * 1000),
+        });
+        try {
+          videoEncoder.encode(frame, {
+            keyFrame: frameIndex % VIDEO_KEYFRAME_EVERY === 0,
+          });
+        } finally {
+          frame.close();
+        }
+        frameIndex++;
+        onProgress?.(clamp01(tMs / totalMs));
+        if (encodeError) throw encodeError;
+        // Microtask yield, not a timer: setTimeout(0) in a hidden tab
+        // is throttled to 1 Hz and would stall the catch-up loop
+        // (measured: 174s wall for a 10.7s card before this fix).
+        if (videoEncoder.encodeQueueSize >= 4) await Promise.resolve();
+      }
+    }
+    await videoEncoder.flush();
+    if (encodeError) throw encodeError;
+    // Same guard on the video side: a mux with no video chunks is not
+    // a video.
+    if (videoChunks === 0) throw new Error("no-video-chunks");
+    muxer.finalize();
+    return {
+      blob: new Blob([target.buffer], { type: "video/mp4" }),
+      ext: "mp4",
+      withSound: Boolean(renderedAudio),
+      engine: "webcodecs",
+      hiddenDuringRecording,
+    };
+  } finally {
+    document.removeEventListener("visibilitychange", onVisibility);
+    if (videoEncoder.state !== "closed") videoEncoder.close();
+    if (audioEncoder && audioEncoder.state !== "closed") audioEncoder.close();
+  }
+}
+
+// --- MediaRecorder fallback -------------------------------------------------
+// Kept for browsers without WebCodecs video (or without AudioEncoder
+// when sound is requested): Firefox for Android, Safari < 16.4, and
+// Chrome < 94. Same canvas + sound mix as before, but with three
+// fixes over the old code: the generic "video/mp4" mime is never
+// accepted on Chromium (there it means VP9-in-MP4, which galleries
+// mishandle — on Safari it is the native H.264 recorder, so it stays
+// there); recorder errors reject instead of truncating silently; and
+// an MP4 recording gets its duration fields patched in place
+// (mvhd/tkhd/mdhd/mehd), the same approach the Muse app uses, while
+// WebM keeps the Duration + Cues rebuild.
+
+/**
+ * Safari's bare "video/mp4" is its native H.264 recorder; Chromium's
+ * is VP9-in-MP4. Only accept the bare mime where it means H.264.
+ */
+function isSafariWebKit(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /Safari/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
+}
+
 const VIDEO_MIME_CANDIDATES = [
   "video/mp4;codecs=avc1.640028",
-  "video/mp4",
+  ...(isSafariWebKit() ? ["video/mp4"] : []),
   "video/webm;codecs=vp9",
   "video/webm;codecs=vp8",
   "video/webm",
@@ -1231,7 +1687,7 @@ const VIDEO_MIME_CANDIDATES = [
 const VIDEO_MIME_WITH_AUDIO_CANDIDATES = [
   "video/mp4;codecs=avc1.640028,mp4a.40.2",
   "video/mp4;codecs=avc1,mp4a.40.2",
-  "video/mp4",
+  ...(isSafariWebKit() ? ["video/mp4"] : []),
   "video/webm;codecs=vp9,opus",
   "video/webm;codecs=vp8,opus",
   "video/webm",
@@ -1252,11 +1708,13 @@ function pickVideoMime(withAudio: boolean): string | null {
 
 /** Whether this browser can record the animated card as a video file. */
 export function matchCardVideoSupported(): boolean {
-  return (
-    typeof HTMLCanvasElement !== "undefined" &&
-    typeof HTMLCanvasElement.prototype.captureStream === "function" &&
-    pickVideoMime(false) !== null
-  );
+  if (
+    typeof HTMLCanvasElement === "undefined" ||
+    typeof HTMLCanvasElement.prototype.captureStream !== "function"
+  ) {
+    return false;
+  }
+  return webCodecsVideoSupported() || pickVideoMime(false) !== null;
 }
 
 // --- WebM duration fix -----------------------------------------------------
@@ -1827,21 +2285,130 @@ async function fixWebmForAndroid(blob: Blob, durationMs: number): Promise<Blob> 
   }
 }
 
+// --- MP4 duration patch (MediaRecorder fallback only) -----------------------
+// A MediaRecorder MP4 can carry zero durations in mvhd/tkhd/mdhd
+// (Chrome's fragmented MP4 does), which makes header-reading players
+// report 0s or fall back to a fragment scan. This patches those
+// duration fields in place with the real length — media bytes
+// untouched, same approach as the Muse app's fixMp4Metadata. It
+// only patches missing/implausibly short durations; a track that
+// already carries a sane duration is left alone. Fails open: any
+// unexpected structure returns null and the caller keeps the blob.
+
+function fixMp4Metadata(buf: Uint8Array, durationMs: number): Uint8Array | null {
+  const out = buf.slice();
+  const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  const containers = new Set(["moov", "trak", "mdia", "edts", "mvex"]);
+  type Box = { type: string; start: number; contentStart: number; end: number };
+  const boxes: Box[] = [];
+
+  const walk = (start: number, end: number): boolean => {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = String.fromCharCode(
+        out[pos + 4] ?? 0,
+        out[pos + 5] ?? 0,
+        out[pos + 6] ?? 0,
+        out[pos + 7] ?? 0,
+      );
+      let headerLen = 8;
+      if (size === 1) {
+        if (pos + 16 > end) return false;
+        size = dv.getUint32(pos + 8) * 4294967296 + dv.getUint32(pos + 12);
+        headerLen = 16;
+      } else if (size === 0) {
+        size = end - pos;
+      }
+      if (size < headerLen || pos + size > end) return false;
+      const box: Box = { type, start: pos, contentStart: pos + headerLen, end: pos + size };
+      boxes.push(box);
+      if (containers.has(type) && !walk(box.contentStart, box.end)) return false;
+      pos += size;
+    }
+    return pos === end;
+  };
+  if (!walk(0, out.length)) return null;
+
+  const readUint = (offset: number, len: number): number =>
+    len === 8
+      ? dv.getUint32(offset) * 4294967296 + dv.getUint32(offset + 4)
+      : dv.getUint32(offset);
+  const writeUint = (offset: number, len: number, value: number) => {
+    if (len === 8) {
+      dv.setUint32(offset, Math.floor(value / 4294967296));
+      dv.setUint32(offset + 4, value % 4294967296);
+    } else {
+      dv.setUint32(offset, value);
+    }
+  };
+  const patchDuration = (offset: number, len: number, timescale: number) => {
+    if (timescale <= 0 || offset + len > out.length) return;
+    const expected = Math.round((durationMs / 1000) * timescale);
+    const existing = readUint(offset, len);
+    if (existing === 0 || existing < expected / 2) writeUint(offset, len, expected);
+  };
+
+  const mvhd = boxes.find((box) => box.type === "mvhd");
+  if (!mvhd) return null;
+  const mvhdVersion = out[mvhd.contentStart] ?? 0;
+  const movieTimescale = dv.getUint32(mvhd.contentStart + (mvhdVersion === 1 ? 20 : 12));
+
+  for (const box of boxes) {
+    const version = out[box.contentStart] ?? 0;
+    if (box.type === "mvhd" || box.type === "mdhd") {
+      const timescaleOffset = box.contentStart + (version === 1 ? 20 : 12);
+      const timescale = dv.getUint32(timescaleOffset);
+      patchDuration(timescaleOffset + 4, version === 1 ? 8 : 4, timescale);
+    } else if (box.type === "tkhd") {
+      const durationOffset = box.contentStart + (version === 1 ? 28 : 20);
+      patchDuration(durationOffset, version === 1 ? 8 : 4, movieTimescale);
+    } else if (box.type === "mehd") {
+      patchDuration(box.contentStart + 4, version === 1 ? 8 : 4, movieTimescale);
+    } else if (box.type === "elst") {
+      const entryCount = dv.getUint32(box.contentStart + 4);
+      const entryLen = version === 1 ? 20 : 12;
+      const durationLen = version === 1 ? 8 : 4;
+      for (let i = 0; i < entryCount; i++) {
+        const entryStart = box.contentStart + 8 + i * entryLen;
+        if (entryStart + entryLen > box.end) break;
+        const mediaTime = readUint(entryStart + durationLen, durationLen);
+        // 0xffff… media_time is an empty edit; leave it alone.
+        if (mediaTime !== Math.pow(2, 8 * durationLen) - 1) {
+          patchDuration(entryStart, durationLen, movieTimescale);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+async function fixMp4Duration(blob: Blob, durationMs: number): Promise<Blob> {
+  try {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const fixed = fixMp4Metadata(buf, durationMs);
+    if (!fixed) return blob;
+    return new Blob([new Uint8Array(fixed)], { type: blob.type });
+  } catch {
+    return blob;
+  }
+}
+
 /**
- * Records one full animation cycle as a video file (MP4 where the
- * browser supports it, WebM otherwise), mixing in the patron and
- * hero voice lines and the background theme when given, on the
- * same timeline as the preview. Takes the animation's real time
- * plus the closing hold (longer when a line is still playing);
- * onProgress receives 0..1. `withSound` reports whether the
- * sounds actually made it into the file.
+ * MediaRecorder engine (fallback). Same canvas + sound mix as before,
+ * but the recorder now reports errors instead of truncating silently,
+ * and the tab-hidden state is reported so the UI can warn that the
+ * file may be short: MediaRecorder timestamps frames as they arrive,
+ * so a throttled tab really does lose frames here (unlike the
+ * WebCodecs engine, which catches up). WebM gets the Duration +
+ * Cues rebuild; MP4 gets its duration fields patched in place.
  */
-export async function recordMatchCardVideo(
+async function recordMatchCardVideoMediaRecorder(
   data: MatchCardData,
   format: MatchCardFormat,
-  onProgress?: (progress: number) => void,
-  sounds?: MatchCardSounds | null,
-): Promise<{ blob: Blob; ext: string; withSound: boolean }> {
+  onProgress: ((progress: number) => void) | undefined,
+  sounds: MatchCardSounds | null | undefined,
+): Promise<MatchCardVideoResult> {
   const wantsSound = Boolean(
     sounds && (sounds.heroLineUrl || sounds.patronLineUrl || sounds.themeUrl),
   );
@@ -1855,7 +2422,7 @@ export async function recordMatchCardVideo(
   canvas.width = w;
   canvas.height = h;
   drawMatchCardFrame(canvas, prepared, 0);
-  const canvasStream = canvas.captureStream(30);
+  const canvasStream = canvas.captureStream(VIDEO_FPS);
 
   // Mix the sounds into the recording through WebAudio. Decoding
   // happens before the recorder starts; the sounds are then
@@ -1897,55 +2464,136 @@ export async function recordMatchCardVideo(
   }
   const totalMs = scheduled ? scheduled.totalMs : SILENT_TOTAL_MS;
 
-  const recorder = new MediaRecorder(stream, {
-    mimeType: mime,
-    videoBitsPerSecond: 10_000_000,
-    ...(scheduled ? { audioBitsPerSecond: 192_000 } : {}),
-  });
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (event) => {
-    if (event.data.size > 0) chunks.push(event.data);
+  let hiddenDuringRecording = false;
+  const onVisibility = () => {
+    if (document.hidden) hiddenDuringRecording = true;
   };
-  const stopped = new Promise<void>((resolve) => {
-    recorder.onstop = () => resolve();
-  });
-  recorder.start(100);
-  // The sounds were scheduled 100ms ahead; anchor the animation to
-  // the same t=0 (the recorder captures the first frame meanwhile).
-  const start = performance.now() + (scheduled ? 100 : 0);
-  // Interval-driven (not requestAnimationFrame): some webviews throttle
-  // rAF, which would stall the recording; captureStream samples the
-  // canvas as it changes either way. Frames past the animation's end
-  // hold the finished card while the last line finishes.
-  await new Promise<void>((resolve) => {
-    const timer = setInterval(() => {
-      const elapsed = performance.now() - start;
-      drawMatchCardFrame(canvas, prepared, Math.max(0, elapsed));
-      onProgress?.(clamp01(elapsed / totalMs));
-      if (elapsed >= totalMs) {
-        clearInterval(timer);
-        resolve();
+  document.addEventListener("visibilitychange", onVisibility);
+  try {
+    const recorder = new MediaRecorder(stream, {
+      mimeType: mime,
+      videoBitsPerSecond: VIDEO_BITRATE,
+      ...(scheduled ? { audioBitsPerSecond: AUDIO_BITRATE } : {}),
+    });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    // An encoder error used to truncate the file silently (no
+    // handler at all); now it rejects the recording outright.
+    const recorderError = new Promise<never>((_resolve, reject) => {
+      recorder.onerror = (event) => {
+        const err = (event as ErrorEvent).error;
+        reject(
+          new Error(
+            `A gravação do vídeo falhou (${err instanceof Error ? err.message : "erro do codificador"}). Tenta de novo.`,
+          ),
+        );
+      };
+    });
+    const stopped = new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+    recorder.start(100);
+    // The sounds were scheduled 100ms ahead; anchor the animation to
+    // the same t=0 (the recorder captures the first frame meanwhile).
+    const start = performance.now() + (scheduled ? 100 : 0);
+    // Interval-driven (not requestAnimationFrame): some webviews throttle
+    // rAF, which would stall the recording; captureStream samples the
+    // canvas as it changes either way. Frames past the animation's end
+    // hold the finished card while the last line finishes.
+    let timer = 0;
+    const drawLoop = new Promise<void>((resolve) => {
+      timer = window.setInterval(() => {
+        const elapsed = performance.now() - start;
+        drawMatchCardFrame(canvas, prepared, Math.max(0, elapsed));
+        onProgress?.(clamp01(elapsed / totalMs));
+        if (elapsed >= totalMs) {
+          window.clearInterval(timer);
+          resolve();
+        }
+      }, VIDEO_FRAME_MS);
+    });
+    try {
+      await Promise.race([drawLoop, recorderError]);
+    } catch (e) {
+      window.clearInterval(timer);
+      if (recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          // already stopped
+        }
       }
-    }, 1000 / 30);
-  });
-  drawMatchCardFrame(canvas, prepared, MATCH_CARD_DURATION_MS);
-  recorder.stop();
-  await stopped;
-  scheduled?.stop();
-  if (audioCtx) void audioCtx.close().catch(() => {});
-  stream.getTracks().forEach((track) => track.stop());
-  canvasStream.getTracks().forEach((track) => track.stop());
-  const type = mime.split(";")[0] ?? "video/webm";
-  let blob = new Blob(chunks, { type });
-  if (type === "video/webm") {
-    // Chrome's MediaRecorder omits Duration and the Cues index from WebM,
-    // so Android gallery apps read only ~3s. Inject the real duration and
-    // a proper SeekHead + Cues index.
-    blob = await fixWebmForAndroid(blob, totalMs);
+      throw e;
+    }
+    drawMatchCardFrame(canvas, prepared, MATCH_CARD_DURATION_MS);
+    recorder.stop();
+    await stopped;
+    const type = mime.split(";")[0] ?? "video/webm";
+    let blob = new Blob(chunks, { type });
+    if (type === "video/webm") {
+      // Chrome's MediaRecorder omits Duration and the Cues index from WebM,
+      // so Android gallery apps read only ~3s. Inject the real duration and
+      // a proper SeekHead + Cues index.
+      blob = await fixWebmForAndroid(blob, totalMs);
+    } else if (type === "video/mp4") {
+      // Fragmented MP4 with zero durations in the header: patch them
+      // in place so header-reading players see the real length.
+      blob = await fixMp4Duration(blob, totalMs);
+    }
+    return {
+      blob,
+      ext: type === "video/mp4" ? "mp4" : "webm",
+      withSound: Boolean(scheduled),
+      engine: "mediarecorder",
+      hiddenDuringRecording,
+    };
+  } finally {
+    document.removeEventListener("visibilitychange", onVisibility);
+    scheduled?.stop();
+    if (audioCtx) void audioCtx.close().catch(() => {});
+    stream.getTracks().forEach((track) => track.stop());
+    canvasStream.getTracks().forEach((track) => track.stop());
   }
-  return {
-    blob,
-    ext: type === "video/mp4" ? "mp4" : "webm",
-    withSound: Boolean(scheduled),
-  };
+}
+
+/**
+ * Records one full animation cycle as a video file, mixing in the
+ * patron and hero voice lines and the background theme when given, on
+ * the same timeline as the preview. Takes the animation's real time
+ * plus the closing hold (longer when a line is still playing);
+ * onProgress receives 0..1. `withSound` reports whether the sounds
+ * actually made it into the file.
+ *
+ * Engine choice: WebCodecs (VideoEncoder H.264 + AudioEncoder AAC,
+ * muxed to a faststart MP4 by mp4-muxer) where the browser supports
+ * it — with sound that also requires AudioEncoder, so Safari 16.4–25
+ * (video-only WebCodecs) records with sound through the MediaRecorder
+ * fallback instead. Any WebCodecs failure (unsupported codec,
+ * encoder error) falls back to MediaRecorder rather than failing
+ * the download; only when both engines are unavailable does it
+ * throw. `engine` and `hiddenDuringRecording` in the result tell
+ * the UI what happened.
+ */
+export async function recordMatchCardVideo(
+  data: MatchCardData,
+  format: MatchCardFormat,
+  onProgress?: (progress: number) => void,
+  sounds?: MatchCardSounds | null,
+): Promise<MatchCardVideoResult> {
+  const wantsSound = Boolean(
+    sounds && (sounds.heroLineUrl || sounds.patronLineUrl || sounds.themeUrl),
+  );
+  if (webCodecsVideoSupported() && (!wantsSound || webCodecsAudioSupported())) {
+    try {
+      return await recordMatchCardVideoWebCodecs(data, format, onProgress, sounds);
+    } catch (e) {
+      // Encoder/config failure: fall through to MediaRecorder
+      // instead of failing the download. The fallback still
+      // produces a file (WebM+fix, or MP4 with patched durations).
+      console.warn("[matchCard] WebCodecs recording failed, falling back to MediaRecorder:", e);
+    }
+  }
+  return recordMatchCardVideoMediaRecorder(data, format, onProgress, sounds);
 }

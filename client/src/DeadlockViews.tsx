@@ -156,7 +156,7 @@ export function MonitorTab({
               <button
                 type="button"
                 onClick={() => onGenerateCard(hero)}
-                className="flex items-center gap-2 rounded-full bg-[#66c0f4] px-5 py-3 text-sm font-extrabold text-[#08131f]"
+                className="flex items-center gap-2 rounded-full bg-[#66c0f4] px-5 py-3 text-sm font-extrabold text-[#08131f] transition-opacity hover:opacity-90"
               >
                 <Icon path={ICONS.card} className="h-4.5 w-4.5" />
                 Gerar card deste jogo
@@ -164,7 +164,7 @@ export function MonitorTab({
               <button
                 type="button"
                 onClick={() => onOpenGame(hero)}
-                className="rounded-full bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur"
+                className="rounded-full bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/25"
               >
                 Detalhes
               </button>
@@ -183,7 +183,7 @@ export function MonitorTab({
           ].map((stat, i) => (
             <div
               key={stat.label}
-              className={`rounded-2xl bg-[var(--surface)] px-4 py-4 ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`}
+              className={`rounded-[20px] bg-[var(--surface)] px-4 py-4 ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`}
             >
               <p className="font-mono text-3xl font-bold text-[var(--text)]">{stat.value}</p>
               <p className="mt-1 text-sm font-bold text-[var(--text)]">{stat.label}</p>
@@ -210,13 +210,13 @@ export function MonitorTab({
           >
             Jogados nas últimas 2 semanas
           </SectionTitle>
-          <div className="overflow-hidden rounded-2xl bg-[var(--surface)]">
+          <div className="overflow-hidden rounded-[20px] bg-[var(--surface)]">
             {recent.map((game, i) => (
               <button
                 key={game.appid}
                 type="button"
                 onClick={() => onOpenGame(game)}
-                className={`flex w-full items-center gap-3 px-4 py-3 text-left ${
+                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)] ${
                   i > 0 ? "border-t border-[var(--border)]" : ""
                 }`}
                 aria-label={`Detalhes de ${game.name}`}
@@ -259,7 +259,7 @@ export function MonitorTab({
                 key={game.appid}
                 type="button"
                 onClick={() => onOpenGame(game)}
-                className="flex w-full items-center gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 text-left"
+                className="flex w-full items-center gap-3 rounded-[20px] bg-[var(--surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]"
                 aria-label={`Detalhes de ${game.name}`}
               >
                 <span className="w-7 shrink-0 text-center font-mono text-xl font-bold text-[var(--dim)]">
@@ -287,7 +287,7 @@ export function MonitorTab({
       {/* History */}
       <section>
         <SectionTitle>Histórico de horas</SectionTitle>
-        <div className="rounded-2xl bg-[var(--surface)] px-4 py-4">
+        <div className="rounded-[20px] bg-[var(--surface)] px-4 py-4">
           {snapshots.length >= 2 ? (
             <>
               <div className="flex h-28 items-end gap-1.5" aria-hidden="true">
@@ -334,8 +334,7 @@ export function useDeadlockStats(enabled: boolean, steamId: string) {
     enabled,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
-    // Last good stats render instantly; the endpoint refreshes in the
-    // background (its full-history walk is slow on a cold function).
+    // Last good stats render instantly; the endpoint refreshes in the background.
     initialData: () => loadCachedDeadlockStats(steamId)?.stats,
     initialDataUpdatedAt: () => loadCachedDeadlockStats(steamId)?.savedAt ?? 0,
   });
@@ -356,7 +355,7 @@ function formatCount(value: number): string {
  * refresh daily upstream, so the cache lives a day and the section
  * renders instantly when switching heroes.
  */
-function useHeroMeta(heroId: number) {
+export function useHeroMeta(heroId: number) {
   const query = useQuery({
     queryKey: ["hero-meta", heroId],
     queryFn: () => getHeroMeta({ heroId }),
@@ -568,7 +567,7 @@ function MatchDetailCard({
           <button
             type="button"
             onClick={onShowBest}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)]"
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90"
           >
             <Icon path={ICONS.trophy} className="h-4 w-4 text-[var(--amber)]" />
             Melhor partida
@@ -577,7 +576,7 @@ function MatchDetailCard({
         <button
           type="button"
           onClick={onAnimatedCard}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)]"
+          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
         >
           <Icon path={ICONS.film} className="h-4 w-4" />
           Card animado
@@ -614,6 +613,172 @@ function matchCardChips(match: DeadlockMatch): MatchCardChip[] {
   return candidates.filter((c): c is MatchCardChip => c !== null).slice(0, 6);
 }
 
+// ---------------------------------------------------------------------------
+// Generated files (cards)
+// ---------------------------------------------------------------------------
+
+type GeneratedFile = {
+  blob: Blob;
+  file: File;
+  url: string;
+  name: string;
+  kindLabel: string;
+  detail: string;
+  shareTitle: string;
+};
+
+function createGeneratedFile({
+  blob,
+  name,
+  kindLabel,
+  detail,
+  shareTitle,
+}: {
+  blob: Blob;
+  name: string;
+  kindLabel: string;
+  detail: string;
+  shareTitle: string;
+}): GeneratedFile {
+  if (blob.size === 0) {
+    throw new Error(`O ${kindLabel} gerado veio vazio. Tenta gerar de novo.`);
+  }
+  return {
+    blob,
+    file: new File([blob], name, { type: blob.type }),
+    url: URL.createObjectURL(blob),
+    name,
+    kindLabel,
+    detail,
+    shareTitle,
+  };
+}
+
+function useGeneratedFile(): [GeneratedFile | null, (next: GeneratedFile | null) => void] {
+  const [generated, setGeneratedState] = useState<GeneratedFile | null>(null);
+  const generatedRef = useRef<GeneratedFile | null>(null);
+
+  function setGenerated(next: GeneratedFile | null) {
+    if (generatedRef.current && generatedRef.current !== next) {
+      URL.revokeObjectURL(generatedRef.current.url);
+    }
+    generatedRef.current = next;
+    setGeneratedState(next);
+  }
+
+  useEffect(
+    () => () => {
+      if (generatedRef.current) URL.revokeObjectURL(generatedRef.current.url);
+    },
+    [],
+  );
+
+  return [generated, setGenerated];
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = units[0] ?? "KB";
+  for (let i = 1; i < units.length && value >= 1024; i += 1) {
+    value /= 1024;
+    unit = units[i] ?? unit;
+  }
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+function canShareGeneratedFile(file: File): boolean {
+  try {
+    return Boolean(navigator.canShare?.({ files: [file] }));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Save/share actions for a file that took time to generate.
+ *
+ * The file is intentionally saved from a real, visible link tapped by
+ * the user after generation. A programmatic click on a detached anchor
+ * after a long recording can be ignored by an embedded webview even
+ * though the page has no way to know that it failed; keeping the blob
+ * URL alive until this panel is replaced also gives the host time to
+ * read it.
+ */
+function GeneratedFileActions({
+  generated,
+  setNotice,
+}: {
+  generated: GeneratedFile;
+  setNotice: (text: string) => void;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  const canShare = canShareGeneratedFile(generated.file);
+
+  useEffect(() => {
+    panelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [generated.url]);
+
+  async function shareGenerated() {
+    if (!canShare) {
+      setNotice("Compartilhar arquivo não está disponível aqui — usa o botão Salvar.");
+      return;
+    }
+    try {
+      await navigator.share({ files: [generated.file], title: generated.shareTitle });
+      setNotice("Arquivo enviado para o destino que você escolheu.");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setNotice("Não consegui abrir o compartilhamento — usa o botão Salvar.");
+    }
+  }
+
+  return (
+    <section
+      ref={panelRef}
+      aria-label={`Arquivo pronto: ${generated.name}`}
+      aria-live="polite"
+      className="rounded-2xl bg-[var(--surface-2)] p-4"
+    >
+      <p className="font-extrabold text-[var(--text)]">
+        {generated.kindLabel === "vídeo" ? "Vídeo pronto" : "Arquivo pronto"}
+      </p>
+      <p className="mt-1 text-sm text-[var(--dim)]">{generated.detail}</p>
+      <p className="mt-1 break-all font-mono text-xs text-[var(--dim)]">
+        {generated.name} · {formatFileSize(generated.blob.size)}
+      </p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <a
+          href={generated.url}
+          download={generated.name}
+          onClick={() =>
+            setNotice(
+              canShare
+                ? "Download iniciado. Se o arquivo não aparecer nos Downloads, volta aqui e usa Compartilhar / salvar."
+                : "Download iniciado. Mantém esta tela aberta até ele terminar.",
+            )
+          }
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)]"
+        >
+          <Icon path={ICONS.download} className="h-5 w-5" />
+          Salvar {generated.kindLabel}
+        </a>
+        {canShare && (
+          <button
+            type="button"
+            onClick={() => void shareGenerated()}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface)] px-4 py-3.5 font-extrabold text-[var(--text)]"
+          >
+            <Icon path={ICONS.share} className="h-5 w-5" />
+            Compartilhar / salvar
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function AnimatedMatchCardModal({
   match,
   hero,
@@ -635,16 +800,12 @@ function AnimatedMatchCardModal({
   const [progress, setProgress] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
   const [lineVariant, setLineVariant] = useState(0);
-  // One playback for animation + sound: "preparing" while both load
-  // together, "ready" when the browser still needs a tap to allow
-  // audio, "playing" while the unified loop runs.
+  // One playback for animation + sound ("preparing" / "ready" / "playing").
   const [phase, setPhase] = useState<"preparing" | "ready" | "playing">("preparing");
   const videoSupported = matchCardVideoSupported();
+  const [generatedFile, setGeneratedFile] = useGeneratedFile();
 
-  // Sounds for this card: the match patron praising the hero by name
-  // first, the hero's selection line right after, and the game's
-  // title theme in the background throughout. The variant is picked
-  // from the match id server-side; "trocar fala" rotates it.
+  // Sounds for this card: patron first, hero reply, theme bed underneath.
   const soundsQuery = useQuery({
     queryKey: ["match-card-sounds", hero.heroId, match.matchId, match.team, lineVariant],
     queryFn: () =>
@@ -664,8 +825,7 @@ function AnimatedMatchCardModal({
   const heroLineUrl = soundsData?.heroLineUrl ?? null;
   const patronLineUrl = soundsData?.patronLineUrl ?? null;
   const themeUrl = soundsData?.themeUrl ?? null;
-  // Memoized on the URLs so the playback effects below only rerun
-  // when the actual sounds change (new variant, sound toggled).
+  // Memoized on the URLs so playback only reruns when the sounds change.
   const cardSounds = useMemo<MatchCardSounds | null>(
     () =>
       soundOn && (heroLineUrl || patronLineUrl || themeUrl)
@@ -673,14 +833,10 @@ function AnimatedMatchCardModal({
         : null,
     [soundOn, heroLineUrl, patronLineUrl, themeUrl],
   );
-  // The animation waits for the sounds so both load as one thing;
-  // it only runs silent when the user turned sound off or the
-  // sounds could not be fetched at all.
+  // The animation waits for the sounds; silent only when sound is off or unfetchable.
   const soundsPending = soundOn && soundsQuery.isPending;
 
-  // Depend on the profile's primitive fields, not the object: the
-  // parent recreates it per render, which would restart the preview
-  // animation on every dashboard refresh tick.
+  // Primitive profile fields (the parent recreates the object per render).
   const personaName = profile?.personaName ?? "";
   const avatarUrl = profile?.avatarUrl ?? null;
   const data = useMemo<MatchCardData>(() => {
@@ -709,12 +865,8 @@ function AnimatedMatchCardModal({
     };
   }, [match, hero, isBest, personaName, avatarUrl]);
 
-  // Unified playback: animation and sound are a single thing. Both
-  // are prepared up front (card art + decoded audio), start on the
-  // same beat, loop together, and every reset — the restart
-  // button, a format change, a new hero line, toggling sound —
-  // restarts both from zero. The refs hold the running playback;
-  // `phase` only mirrors it for the controls.
+  // Unified playback: animation + sound prepared up front, started on
+  // the same beat; every reset restarts both from zero.
   const preparedCardRef = useRef<PreparedMatchCard | null>(null);
   const preparedSoundsRef = useRef<PreparedMatchCardSounds | null>(null);
   const playingRef = useRef(false);
@@ -748,8 +900,7 @@ function AnimatedMatchCardModal({
         return false;
       }
       if (!started) {
-        // The browser wants a tap before audio; hold the finished
-        // card as a poster until the user presses play.
+        // No audio without a tap: hold the finished card as a poster.
         playingRef.current = false;
         setPhase("ready");
         return false;
@@ -782,9 +933,7 @@ function AnimatedMatchCardModal({
     };
   }, [data]);
 
-  // Prepare (fetch + decode) the sounds whenever they change, so
-  // pressing play never waits on loading. While they load, the
-  // animation holds still instead of running ahead silent.
+  // Prepare the sounds whenever they change; the animation holds still until they're ready.
   useEffect(() => {
     stopPlayback("preparing");
     let cancelled = false;
@@ -809,9 +958,7 @@ function AnimatedMatchCardModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardSounds, soundsPending]);
 
-  // Start (or restart) the unified playback once both halves are
-  // ready — and again on every format change, so resetting the
-  // card always resets the sound with it.
+  // Start (or restart) playback once both halves are ready — and on format change, resetting sound with the card.
   const startedForRef = useRef("");
   useEffect(() => {
     if (cardTick === 0 || soundsTick === 0 || soundsPending) return;
@@ -838,10 +985,7 @@ function AnimatedMatchCardModal({
     };
   }, []);
 
-  // Draw loop: while playing, frames follow the same clock the
-  // sound was scheduled on; otherwise the finished card is the
-  // poster. rAF drives it, with a timer watchdog for webviews
-  // that throttle rAF.
+  // Draw loop: frames follow the sound clock while playing, else the finished card is the poster (rAF + timer watchdog for throttled webviews).
   useEffect(() => {
     const prepared = preparedCardRef.current;
     const canvas = canvasRef.current;
@@ -890,41 +1034,47 @@ function AnimatedMatchCardModal({
 
   const fileBase = `partida-${hero.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${match.matchId}`;
 
-  function saveBlob(blob: Blob, name: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
-  // Each video download gets a unique name (timestamp): Android's
-  // MediaStore can keep showing the old file's cached duration for a
-  // re-downloaded file with the same name.
+  // Unique name per download: MediaStore can show a same-named file's cached duration.
   const videoStamp = () => {
     const d = new Date();
     const p = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   };
 
-  async function downloadVideo() {
-    // Recording takes over the card; the unified preview resumes
-    // from the top afterwards if it was playing.
+  async function generateVideo(mode: "video" | "share") {
+    // The finished file is not auto-downloaded (synthetic clicks are
+    // ignored by embedded webviews); GeneratedFileActions offers Save/share.
     const wasPlaying = playingRef.current;
     stopPlayback("ready");
-    setBusy("video");
+    setBusy(mode);
     setProgress(0);
+    setGeneratedFile(null);
     try {
-      const { blob, ext, withSound } = await recordMatchCardVideo(
-        data,
-        format,
-        setProgress,
-        cardSounds,
-      );
-      saveBlob(blob, `${fileBase}-${videoStamp()}.${ext}`);
+      const { blob, ext, withSound, engine, hiddenDuringRecording } =
+        await recordMatchCardVideo(data, format, setProgress, cardSounds);
+      const generated = createGeneratedFile({
+        blob,
+        // Unique name per recording: a same-named file can keep the gallery showing the old file's metadata.
+        name: `${fileBase}-${videoStamp()}.${ext}`,
+        kindLabel: "vídeo",
+        detail: `Card animado de ${hero.name} · ${MATCH_CARD_SIZES[format].w}×${MATCH_CARD_SIZES[format].h}${
+          withSound
+            ? ` · com o patrono ${soundsData?.patronName ?? ""} falando primeiro, a fala de ${hero.name} em seguida${soundsData?.themeUrl ? " e o tema do jogo ao fundo" : ""}`
+            : " · sem som"
+        }`,
+        shareTitle: `${hero.name} — ${match.kills}/${match.deaths}/${match.assists} no Deadlock`,
+      });
+      setGeneratedFile(generated);
+      const hiddenNote =
+        engine === "mediarecorder" && hiddenDuringRecording
+          ? " A aba ficou oculta durante a gravação e o vídeo pode ter ficado mais curto que o card — gera de novo mantendo a aba aberta."
+          : "";
       setNotice(
-        `Card animado de ${hero.name} baixado em vídeo (${MATCH_CARD_SIZES[format].w}×${MATCH_CARD_SIZES[format].h})${withSound ? `, com o patrono ${soundsData?.patronName ?? ""} falando primeiro, a fala de ${hero.name} em seguida${soundsData?.themeUrl ? " e o tema do jogo ao fundo" : ""}` : ""}.`,
+        (mode === "share" && canShareGeneratedFile(generated.file)
+          ? "Vídeo pronto. Toca em Compartilhar / salvar logo abaixo."
+          : mode === "share"
+            ? "Vídeo pronto. Compartilhar não está disponível aqui — toca em Salvar vídeo logo abaixo."
+            : "Vídeo pronto. Toca em Salvar vídeo logo abaixo para baixar.") + hiddenNote,
       );
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Não consegui gravar o vídeo do card.");
@@ -934,38 +1084,28 @@ function AnimatedMatchCardModal({
     }
   }
 
+  async function downloadVideo() {
+    await generateVideo("video");
+  }
+
   async function shareVideo() {
-    const wasPlaying = playingRef.current;
-    stopPlayback("ready");
-    setBusy("share");
-    setProgress(0);
-    try {
-      const { blob, ext } = await recordMatchCardVideo(data, format, setProgress, cardSounds);
-      const file = new File([blob], `${fileBase}-${videoStamp()}.${ext}`, { type: blob.type });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: `${hero.name} — ${match.kills}/${match.deaths}/${match.assists} no Deadlock`,
-        });
-      } else {
-        saveBlob(blob, `${fileBase}-${videoStamp()}.${ext}`);
-        setNotice("Compartilhar vídeo não rolou aqui — baixei o arquivo pra você.");
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return;
-      setNotice(e instanceof Error ? e.message : "Não consegui compartilhar o card animado.");
-    } finally {
-      setBusy(null);
-      if (wasPlaying) void startPlayback(true);
-    }
+    await generateVideo("share");
   }
 
   async function downloadPng() {
     setBusy("png");
+    setGeneratedFile(null);
     try {
       const blob = await renderMatchCardPng(data, format);
-      saveBlob(blob, `${fileBase}.png`);
-      setNotice(`Card de ${hero.name} baixado em PNG (frame final da animação).`);
+      const generated = createGeneratedFile({
+        blob,
+        name: `${fileBase}.png`,
+        kindLabel: "PNG",
+        detail: `Card de ${hero.name} · frame final da animação · ${MATCH_CARD_SIZES[format].w}×${MATCH_CARD_SIZES[format].h}`,
+        shareTitle: `${hero.name} — ${match.kills}/${match.deaths}/${match.assists} no Deadlock`,
+      });
+      setGeneratedFile(generated);
+      setNotice("PNG pronto. Toca em Salvar PNG logo abaixo para baixar.");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Não consegui gerar o PNG do card.");
     } finally {
@@ -974,10 +1114,10 @@ function AnimatedMatchCardModal({
   }
 
   const chipClass = (active: boolean) =>
-    `rounded-full px-4 py-2.5 text-sm font-bold ${
+    `rounded-full px-4 py-2.5 text-sm font-bold transition-colors ${
       active
         ? "bg-[var(--accent)] text-[var(--on-accent)]"
-        : "bg-[var(--surface-2)] text-[var(--text)]"
+        : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
     }`;
   const recording = busy === "video" || busy === "share";
 
@@ -1071,7 +1211,7 @@ function AnimatedMatchCardModal({
               type="button"
               onClick={() => void restartPlayback()}
               disabled={phase === "preparing" || busy !== null}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               <Icon path={phase === "playing" ? ICONS.refresh : ICONS.play} className="h-4 w-4" />
               {phase === "preparing"
@@ -1088,7 +1228,7 @@ function AnimatedMatchCardModal({
               type="button"
               onClick={() => setLineVariant((v) => (v + 1) % 10)}
               disabled={soundsQuery.isPending || busy !== null}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-60"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               <Icon path={ICONS.refresh} className="h-4 w-4" />
               Trocar fala do herói
@@ -1102,7 +1242,7 @@ function AnimatedMatchCardModal({
           de espírito subindo em espiral e orbitando o número — quanto maior o número, mais
           forte o efeito.
           {videoSupported
-            ? " O vídeo sai em MP4 ou WebM, conforme o navegador, com as falas e o tema do jogo mixados na mesma ordem e sincronia da prévia; o PNG é o frame final, sem som."
+            ? " O vídeo sai em MP4 com a duração certa em qualquer player, com as falas e o tema do jogo mixados na mesma ordem e sincronia da prévia; em navegadores sem WebCodecs ele sai em WebM. O PNG é o frame final, sem som."
             : " Este navegador não grava vídeo do card — dá pra baixar o PNG do frame final."}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -1110,7 +1250,7 @@ function AnimatedMatchCardModal({
             type="button"
             onClick={downloadVideo}
             disabled={busy !== null || !videoSupported}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] disabled:opacity-60"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             <Icon path={ICONS.film} className="h-5 w-5" />
             {busy === "video"
@@ -1121,7 +1261,7 @@ function AnimatedMatchCardModal({
             type="button"
             onClick={shareVideo}
             disabled={busy !== null || !videoSupported}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] disabled:opacity-60"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] transition-colors hover:bg-[var(--surface)] disabled:opacity-60"
           >
             <Icon path={ICONS.share} className="h-5 w-5" />
             {busy === "share" ? `Gravando… ${Math.round(progress * 100)}%` : "Compartilhar"}
@@ -1130,7 +1270,7 @@ function AnimatedMatchCardModal({
             type="button"
             onClick={downloadPng}
             disabled={busy !== null}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] disabled:opacity-60"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] transition-colors hover:bg-[var(--surface)] disabled:opacity-60"
           >
             <Icon path={ICONS.download} className="h-5 w-5" />
             {busy === "png" ? "Gerando…" : "Baixar PNG"}
@@ -1151,6 +1291,15 @@ function AnimatedMatchCardModal({
             />
           </div>
         )}
+        {recording && (
+          <p className="text-sm text-[var(--dim)]">
+            Mantém esta aba aberta até o vídeo ficar pronto — trocar de aba no meio da
+            gravação pode deixar o vídeo mais curto.
+          </p>
+        )}
+        {generatedFile && !recording && (
+          <GeneratedFileActions generated={generatedFile} setNotice={setNotice} />
+        )}
       </div>
     </Modal>
   );
@@ -1161,14 +1310,14 @@ export type MatchSort = "recentes" | "abates" | "kda" | "patrimonio";
 type ItemSort = "escolha" | "winrate";
 
 /** Seconds -> "15:36" (average buy time of a meta item). */
-function formatBuyTime(avgBuyTimeS: number | null): string | null {
+export function formatBuyTime(avgBuyTimeS: number | null): string | null {
   if (avgBuyTimeS === null || avgBuyTimeS <= 0) return null;
   const minutes = Math.floor(avgBuyTimeS / 60);
   const seconds = Math.floor(avgBuyTimeS % 60);
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-function slotLabel(slotType: string | null): string {
+export function slotLabel(slotType: string | null): string {
   return slotType === "spirit"
     ? "Espírito"
     : slotType === "weapon"
@@ -1195,7 +1344,7 @@ function slotLabel(slotType: string | null): string {
  * way in — search the id in the hero's in-game build browser and
  * favorite it there in seconds.
  */
-function BuildDetailPanel({
+export function BuildDetailPanel({
   heroId,
   buildId,
   onClose,
@@ -1232,7 +1381,7 @@ function BuildDetailPanel({
             <button
               type="button"
               onClick={copyId}
-              className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-extrabold text-[var(--on-accent)]"
+              className="rounded-[10px] bg-[var(--accent)] px-2.5 py-1 text-xs font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
             >
               {copied ? "ID copiado!" : "Copiar ID"}
             </button>
@@ -1406,10 +1555,10 @@ function HeroMetaSection({
                         onClick={() => setOpenBuildId(open ? null : build.buildId)}
                         aria-expanded={open}
                         aria-label={`${open ? "Fechar" : "Ver itens da build"} ${build.name}, ID ${build.buildId}`}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                           open
                             ? "bg-[var(--surface-2)] ring-2 ring-[var(--accent)]"
-                            : "bg-[var(--surface-2)]"
+                            : "bg-[var(--surface-2)] hover:bg-[var(--surface)]"
                         }`}
                       >
                         <span
@@ -1476,7 +1625,7 @@ function HeroMetaSection({
                     value={itemSort}
                     onChange={(e) => setItemSort(e.target.value as ItemSort)}
                     aria-label="Ordenar itens do meta"
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
                   >
                     <option value="escolha">Mais escolhidos</option>
                     <option value="winrate">Maior taxa de vitória</option>
@@ -1697,10 +1846,10 @@ function MatchExplorer({
               }}
               aria-pressed={active}
               aria-label={`Ver partidas de ${h.name}, ${h.matches} partidas`}
-              className={`flex shrink-0 items-center gap-2 rounded-xl py-2 pl-2 pr-3 text-left ${
+              className={`flex shrink-0 items-center gap-2 rounded-xl py-2 pl-2 pr-3 text-left transition-colors ${
                 active
                   ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                  : "bg-[var(--surface-2)] text-[var(--text)]"
+                  : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
               }`}
             >
               {h.iconUrl ? (
@@ -1776,7 +1925,7 @@ function MatchExplorer({
                 value={sort}
                 onChange={(e) => setSort(e.target.value as MatchSort)}
                 aria-label="Ordenar partidas"
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
               >
                 <option value="recentes">Mais recentes</option>
                 <option value="abates">Mais abates</option>
@@ -1803,10 +1952,10 @@ function MatchExplorer({
                     onClick={() => setMatchId(match.matchId)}
                     aria-pressed={active}
                     aria-label={`Selecionar partida de ${date ?? "data desconhecida"} com ${hero.name}: ${match.kills} abates, ${match.deaths} mortes, ${match.assists} assistências${matchIsBest ? ", a melhor partida" : ""}`}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left ${
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors ${
                       active
                         ? "bg-[var(--surface-2)] ring-2 ring-[var(--accent)]"
-                        : "bg-[var(--surface-2)]"
+                        : "bg-[var(--surface-2)] hover:bg-[var(--surface)]"
                     }`}
                   >
                     {match.won !== null ? (

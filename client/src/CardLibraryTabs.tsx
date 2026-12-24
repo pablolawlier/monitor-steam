@@ -12,7 +12,7 @@ import {
   type Game,
 } from "./format";
 import { CARD_SIZES, drawCard, type CardFormat, type CardTheme } from "./card";
-import { Icon, ICONS, Modal } from "./ui";
+import { Icon, ICONS, LabelIcon, Modal } from "./ui";
 import { DeadlockSection, useDeadlockStats } from "./DeadlockViews";
 import deadlockPosterUrl from "./assets/deadlock-poster.jpg";
 
@@ -230,14 +230,14 @@ export function CardTab({
   const chipClass = (active: boolean) =>
     `rounded-full px-4 py-2.5 text-sm font-bold ${
       active
-        ? "bg-[var(--accent)] text-[var(--on-accent)]"
-        : "bg-[var(--surface-2)] text-[var(--text)]"
+        ? "bg-[var(--accent)] text-[var(--on-accent)] hover:brightness-110"
+        : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
     }`;
 
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,460px)_1fr]">
-        <div>
+        <div className="h-fit rounded-[28px] border-2 border-[var(--border)] bg-[var(--surface)] p-3 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.45)] ring-1 ring-[var(--border)]/50 sm:p-4">
           <canvas
             ref={canvasRef}
             width={CARD_SIZES[format].w}
@@ -253,14 +253,17 @@ export function CardTab({
 
         <div className="space-y-6">
           <div>
-            <label htmlFor="card-game" className="mb-2 block text-sm font-extrabold text-[var(--text)]">
+            <label htmlFor="card-game" className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--text)]">
+              <LabelIcon>
+                <Icon path={ICONS.gamepad} className="h-4 w-4" />
+              </LabelIcon>
               Jogo do card
             </label>
             <select
               id="card-game"
               value={game.appid}
               onChange={(e) => onSelectGame(Number(e.target.value))}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)]"
             >
               {sortedGames.map((g) => (
                 <option key={g.appid} value={g.appid}>
@@ -285,7 +288,12 @@ export function CardTab({
           </div>
 
           <div>
-            <span className="mb-2 block text-sm font-extrabold text-[var(--text)]">Formato</span>
+            <span className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--text)]">
+              <LabelIcon>
+                <Icon path={ICONS.grid} className="h-4 w-4" />
+              </LabelIcon>
+              Formato
+            </span>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Formato do card">
               {(Object.keys(CARD_SIZES) as CardFormat[]).map((f) => (
                 <button
@@ -302,7 +310,12 @@ export function CardTab({
           </div>
 
           <div>
-            <span className="mb-2 block text-sm font-extrabold text-[var(--text)]">Tema</span>
+            <span className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--text)]">
+              <LabelIcon>
+                <Icon path={ICONS.drop} className="h-4 w-4" />
+              </LabelIcon>
+              Tema
+            </span>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Tema do card">
               {(
                 [
@@ -325,7 +338,10 @@ export function CardTab({
           </div>
 
           <div>
-            <label htmlFor="card-headline" className="mb-2 block text-sm font-extrabold text-[var(--text)]">
+            <label htmlFor="card-headline" className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[var(--text)]">
+              <LabelIcon>
+                <span className="text-[15px] font-black leading-none">T</span>
+              </LabelIcon>
               Texto do topo
             </label>
             <input
@@ -352,7 +368,14 @@ export function CardTab({
           </div>
 
           <fieldset>
-            <legend className="mb-2 text-sm font-extrabold text-[var(--text)]">Estatísticas no card</legend>
+            <legend className="mb-2 text-sm font-extrabold text-[var(--text)]">
+              <span className="flex items-center gap-2">
+                <LabelIcon>
+                  <Icon path={ICONS.chart} className="h-4 w-4" />
+                </LabelIcon>
+                Estatísticas no card
+              </span>
+            </legend>
             <div className="space-y-2">
               {(isDeadlock
                 ? [
@@ -418,8 +441,8 @@ export function CardTab({
               ).map((item) => (
                 <label
                   key={item.label}
-                  className={`flex items-center gap-3 rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text)] ${
-                    item.disabled ? "opacity-50" : ""
+                  className={`flex cursor-pointer items-center gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text)] ${
+                    item.disabled ? "opacity-50" : "hover:bg-[var(--surface-2)]"
                   }`}
                 >
                   <input
@@ -453,7 +476,7 @@ export function CardTab({
               type="button"
               onClick={download}
               disabled={busy}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
             >
               <Icon path={ICONS.download} className="h-5 w-5" />
               Baixar PNG
@@ -462,7 +485,7 @@ export function CardTab({
               type="button"
               onClick={share}
               disabled={busy}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-60"
             >
               <Icon path={ICONS.share} className="h-5 w-5" />
               Compartilhar
@@ -471,7 +494,7 @@ export function CardTab({
               type="button"
               onClick={copyImage}
               disabled={busy}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] hover:bg-[var(--surface)] disabled:opacity-60"
             >
               <Icon path={ICONS.copy} className="h-5 w-5" />
               Copiar
@@ -479,7 +502,7 @@ export function CardTab({
           </div>
 
           {isDeadlock && (
-            <section aria-label="Stats do Deadlock" className="rounded-2xl bg-[var(--surface)] p-4">
+            <section aria-label="Stats do Deadlock" className="rounded-[20px] bg-[var(--surface)] p-4">
               <h3 className="mb-3 font-extrabold text-[var(--text)]">Seu Deadlock em números</h3>
               <DeadlockSection
                 stats={deadlock.data}
@@ -549,7 +572,7 @@ export function LibraryTab({
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as LibrarySort)}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)] sm:w-auto"
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)] sm:w-auto"
           >
             <option value="horas">Mais horas</option>
             <option value="duas-semanas">Últimas 2 semanas</option>
@@ -565,7 +588,7 @@ export function LibraryTab({
       </p>
 
       {games.length === 0 ? (
-        <p className="rounded-2xl bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
+        <p className="rounded-[20px] bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
           Nenhum jogo encontrado com esse nome.
         </p>
       ) : (
@@ -575,7 +598,7 @@ export function LibraryTab({
               key={game.appid}
               type="button"
               onClick={() => onOpenGame(game)}
-              className="overflow-hidden rounded-2xl bg-[var(--surface)] text-left"
+              className="overflow-hidden rounded-[20px] bg-[var(--surface)] text-left hover:bg-[var(--surface-2)]"
               aria-label={`Detalhes de ${game.name}, ${formatHours(game.playtimeForever)} jogadas`}
             >
               <span className="relative block aspect-[2/3] bg-[var(--surface-2)]">
@@ -802,7 +825,7 @@ export function GameDetail({
           <button
             type="button"
             onClick={() => onGenerateCard(game)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)]"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] hover:brightness-110"
           >
             <Icon path={ICONS.card} className="h-5 w-5" />
             Gerar card
@@ -811,7 +834,7 @@ export function GameDetail({
             href={`https://store.steampowered.com/app/${game.appid}`}
             target="_blank"
             rel="noreferrer"
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)]"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 font-extrabold text-[var(--text)] hover:bg-[var(--surface)]"
           >
             <Icon path={ICONS.external} className="h-5 w-5" />
             Abrir na Steam

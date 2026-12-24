@@ -1,1 +1,1 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"api/deadlock.ts":{"maxDuration":60},"api/steam.ts":{"maxDuration":60}}}
+{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"api/auth.ts":{"maxDuration":30},"api/deadlock.ts":{"maxDuration":60},"api/steam.ts":{"maxDuration":60}}}
