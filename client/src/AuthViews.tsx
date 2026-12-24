@@ -11,10 +11,12 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "./api";
 import {
   authApprove,
+  authCreateReset,
   authListUsers,
   authLogin,
   authRegister,
   authReject,
+  authResetPassword,
   authSetRole,
   parseSteamIdInput,
   type AdminUserRow,
@@ -186,9 +188,73 @@ export function LoginScreen({
         </button>
       </p>
       <p className="mt-3 text-center text-sm text-[var(--dim)]">
-        Conta nova só entra depois que o administrador aprovar. Não há
-        recuperação de senha — se esquecer, fala com o administrador.
+        Conta nova só entra depois que o administrador aprovar. Esqueceu a
+        senha? Pede ao administrador um link para criar outra.
       </p>
+    </AuthShell>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Nova senha: /redefinir#<token>. O token vem depois do "#", que o navegador
+// não envia ao servidor nem a outros sites.
+// ---------------------------------------------------------------------------
+
+export function ResetScreen({ onDone }: { onDone: () => void }) {
+  const [token] = useState(() => location.hash.slice(1));
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [state, setState] = useState<"form" | "busy" | "done">("form");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setState("busy");
+    try {
+      await authResetPassword(token, password);
+      history.replaceState(null, "", "/redefinir");
+      setState("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não consegui trocar a senha agora.");
+      setState("form");
+    }
+  }
+
+  return (
+    <AuthShell
+      title={state === "done" ? "Senha trocada" : "Criar nova senha"}
+      subtitle={
+        state === "done"
+          ? "As sessões abertas nessa conta foram encerradas. Entra com a senha nova."
+          : "O link vale por 1 hora e só funciona uma vez."
+      }
+    >
+      {state === "done" ? (
+        <button type="button" onClick={onDone} className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)]">
+          Ir para o login
+        </button>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <label className="block text-sm font-bold text-[var(--text)]">
+            Nova senha
+            <input
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              maxLength={128}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="De 8 a 128 caracteres"
+              className={`${inputClass} mt-1.5 font-normal`}
+            />
+          </label>
+          <ErrorBox message={error} />
+          <button type="submit" disabled={state === "busy"} className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+            {state === "busy" ? "Salvando…" : "Salvar nova senha"}
+          </button>
+        </form>
+      )}
     </AuthShell>
   );
 }
@@ -470,6 +536,20 @@ export function AdminPanel({
   const [users, setUsers] = useState<AdminUserRow[] | null>(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [resetLink, setResetLink] = useState<{ userId: string; url: string } | null>(null);
+
+  async function createReset(userId: string) {
+    setBusyId(userId);
+    setError("");
+    try {
+      const { token } = await authCreateReset(userId);
+      setResetLink({ userId, url: `${location.origin}/redefinir#${token}` });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não consegui gerar o link.");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function load() {
     setError("");
@@ -524,9 +604,9 @@ export function AdminPanel({
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${
               u.status === "pending"
-                ? "bg-[var(--amber)]/20 text-[var(--amber)]"
+                ? "bg-[var(--amber)]/10 text-[var(--amber)]"
                 : u.status === "approved"
-                  ? "bg-[var(--green)]/20 text-[var(--green)]"
+                  ? "bg-[var(--green)]/10 text-[var(--green)]"
                   : "bg-[var(--red)]/15 text-[var(--red)]"
             }`}
           >
@@ -619,7 +699,23 @@ export function AdminPanel({
               </button>
             )
           )}
+          {u.status === "approved" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void createReset(u.id)}
+              className="rounded-xl bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--border)] disabled:opacity-60"
+            >
+              Gerar link de nova senha
+            </button>
+          )}
         </div>
+        {resetLink?.userId === u.id && (
+          <label className="mt-3 block text-sm font-bold text-[var(--text)]">
+            Copia e manda só para {u.name}. Vale 1 hora, uma vez.
+            <input readOnly value={resetLink.url} onFocus={(e) => e.target.select()} className={`${inputClass} mt-1.5 font-mono font-normal`} />
+          </label>
+        )}
       </li>
     );
   }
@@ -639,9 +735,9 @@ export function AdminPanel({
       </div>
       <p className="mt-2 text-[var(--dim)]">
         Quem se cadastra nasce pendente e só entra depois da sua aprovação.
-        Rejeitar tira o acesso na hora, mesmo com a pessoa já logada. Não há
-        recuperação de senha: se alguém esquecer, rejeite a conta e peça para
-        se cadastrar de novo.
+        Rejeitar tira o acesso na hora, mesmo com a pessoa já logada. Se
+        alguém esquecer a senha, gere um link de nova senha e mande só para
+        essa pessoa.
       </p>
 
       {error && (

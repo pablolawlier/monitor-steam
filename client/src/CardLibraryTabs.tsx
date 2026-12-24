@@ -13,6 +13,7 @@ import {
 } from "./format";
 import { CARD_SIZES, drawCard, type CardFormat, type CardTheme } from "./card";
 import { Icon, ICONS, LabelIcon, Modal } from "./ui";
+import { Link } from "./router";
 import { DeadlockSection, useDeadlockStats } from "./DeadlockViews";
 import deadlockPosterUrl from "./assets/deadlock-poster.jpg";
 
@@ -620,7 +621,7 @@ export function LibraryTab({
                   </span>
                 )}
                 {game.playtime2weeks > 0 && dashboard.profile?.currentAppid !== game.appid && (
-                  <span className="absolute left-2 top-2 rounded-full bg-black/65 px-2.5 py-1 font-mono text-[11px] font-bold text-[#a4d007]">
+                  <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2.5 py-1 font-mono text-[11px] font-bold text-[#a4d007]">
                     {formatHours(game.playtime2weeks)} · 2 sem
                   </span>
                 )}
@@ -750,6 +751,11 @@ export function GameDetail({
             <Icon path={ICONS.trophy} className="h-5 w-5 text-[var(--amber)]" />
             {isDeadlock ? "Stats do Deadlock" : "Conquistas"}
           </h3>
+          {isDeadlock && (
+            <Link to="/deadlock" className="mb-3 inline-flex min-h-9 items-center text-sm font-bold text-[var(--accent)] underline">
+              Ver evolução, rank e meta no hub do Deadlock
+            </Link>
+          )}
           {isDeadlock ? (
             <DeadlockSection
               stats={deadlock.data}

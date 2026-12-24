@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
@@ -31,13 +30,16 @@
   --surface: #f6f9fd;
   --surface-2: #e6eef7;
   --text: #0f1b2a;
-  --dim: #54687f;
+  --dim: #4c5f76;
   --border: #c3d2e2;
-  --accent: #1a7fb8;
+  --accent: #12669a;
   --on-accent: #ffffff;
-  --green: #5c7a00;
-  --amber: #9a6a00;
-  --red: #c0262c;
+  --green: #4a6300;
+  --amber: #7f5700;
+  --red: #b81f26;
+  --on-status: #ffffff;
+  --amber-side: #96580a;
+  --sapphire-side: #24659c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,8 +54,15 @@
     --on-accent: #08131f;
     --green: #a4d007;
     --amber: #e8b34b;
-    --red: #e5484d;
+    --red: #f0686c;
+    --on-status: #14240a;
+    --amber-side: #e09a35;
+    --sapphire-side: #5aa6e4;
   }
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 body {
@@ -61,11 +70,21 @@ body {
 }
 
 @layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
     min-height: 2.25rem;
   }
 
   /* Microinteração global: botões respondem em 150ms nas cores. */
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   button, [role="button"] {
     transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
   }

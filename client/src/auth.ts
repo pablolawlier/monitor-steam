@@ -124,6 +124,29 @@ export async function authSetRole(
   return postAuth<{ user: PublicUser }>("set-role", { userId, role });
 }
 
+/** Admin: cria um token de uso único (1 hora) para a pessoa trocar a senha. */
+export async function authCreateReset(userId: string): Promise<{ token: string }> {
+  return postAuth<{ token: string }>("create-reset", { userId });
+}
+
+export async function authResetPassword(token: string, password: string): Promise<void> {
+  await postAuth<{ ok: boolean }>("reset-password", { token, password });
+}
+
+export interface AlertStatus {
+  configured: boolean;
+  news: boolean;
+  rank: boolean;
+}
+
+/** Avisos no Discord. A URL do webhook só sobe, nunca volta. */
+export async function authAlerts(
+  action: "get" | "save" | "remove",
+  body: { webhook?: string; news?: boolean; rank?: boolean } = {},
+): Promise<AlertStatus> {
+  return postAuth<AlertStatus>(`alerts-${action}`, body);
+}
+
 /**
  * Extrai um SteamID64 de um texto colado no cadastro: o SteamID cru
  * (17 dígitos) ou um link `steamcommunity.com/profiles/<17 dígitos>`.

@@ -1,8 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
-import { setApiBase } from "./api";
+import { ApiError, SIGNED_OUT_EVENT, setApiBase } from "./api";
 import "./theme.css";
 
 // Local dev / preview against a deployed backend: build or run with
@@ -11,7 +11,29 @@ import "./theme.css";
 const apiBase = import.meta.env.VITE_API_BASE as string | undefined;
 if (apiBase) setApiBase(apiBase);
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "not_authenticated") {
+        window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+      }
+    },
+  }),
+  defaultOptions: {
+    queries: {
+      // Repetir um 4xx (sem chave, sem sessão) só atrasa a mensagem.
+      retry: (failures, error) => failures < 2 && !(error instanceof ApiError && error.status < 500),
+    },
+  },
+});
+
+// Aba aberta durante uma publicação: o arquivo antigo não existe mais.
+window.addEventListener("vite:preloadError", () => {
+  const last = Number(sessionStorage.getItem("monitor-steam:reloaded") ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem("monitor-steam:reloaded", String(Date.now()));
+  window.location.reload();
+});
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

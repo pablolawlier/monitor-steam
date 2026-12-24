@@ -13,36 +13,21 @@
 // are rendered as text here, never as HTML.
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  getHeroCounters,
-  getHeroMaxFirst,
-  getHeroProfile,
-  getHeroRoster,
-  getHeroSynergy,
-  getHeroVsItems,
-  loadCachedHeroCounters,
-  loadCachedHeroMaxFirst,
-  loadCachedHeroProfile,
-  loadCachedHeroRoster,
-  loadCachedHeroSynergy,
-  loadCachedHeroVsItems,
-  saveCachedHeroCounters,
-  saveCachedHeroMaxFirst,
-  saveCachedHeroProfile,
-  saveCachedHeroRoster,
-  saveCachedHeroSynergy,
-  saveCachedHeroVsItems,
-  type HeroRosterHero,
-} from "./api";
+import type { HeroRosterHero } from "./api";
 import { formatKda, formatPct } from "./format";
+import { formatBuyTime, slotLabel } from "./DeadlockViews";
+import { MetaSection } from "./deadlock/HeroMeta";
+import { MetaFilterBar, Tabs, deadlockPath, heroPath } from "./deadlock/parts";
 import {
-  BuildDetailPanel,
-  formatBuyTime,
-  slotLabel,
-  useHeroMeta,
-} from "./DeadlockViews";
-import { Icon, ICONS, SectionTitle } from "./ui";
+  useHeroCounters,
+  useHeroProfile,
+  useHeroRoster,
+  useHeroSynergy,
+  useHeroVsItems,
+  useMetaFilter,
+} from "./deadlock/queries";
+import { Link, slugify, useRoute } from "./router";
+import { Icon, ICONS } from "./ui";
 import {
   COMPLEXITY_LABELS,
   GUIDE_SOURCES,
@@ -50,110 +35,6 @@ import {
   heroGuideFor,
 } from "./deadlockGuide";
 import { abilityPtText, type AbilityPtText } from "./deadlockAbilitiesPt";
-
-// ---------------------------------------------------------------------------
-// Hooks (same cache pattern as hero-meta: localStorage first, refresh in
-// the background, 12h staleTime — analytics refresh daily upstream).
-// ---------------------------------------------------------------------------
-
-function useHeroRoster() {
-  const query = useQuery({
-    queryKey: ["hero-roster"],
-    queryFn: () => getHeroRoster(),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroRoster()?.data,
-    initialDataUpdatedAt: () => loadCachedHeroRoster()?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroRoster(query.data);
-  }, [query.data]);
-  return query;
-}
-
-function useHeroProfile(heroId: number) {
-  const query = useQuery({
-    queryKey: ["hero-profile", heroId],
-    queryFn: () => getHeroProfile({ heroId }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroProfile(heroId)?.data,
-    initialDataUpdatedAt: () => loadCachedHeroProfile(heroId)?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroProfile(heroId, query.data);
-  }, [query.data, heroId]);
-  return query;
-}
-
-function useHeroCounters(heroId: number) {
-  const query = useQuery({
-    queryKey: ["hero-counters", heroId],
-    queryFn: () => getHeroCounters({ heroId }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroCounters(heroId)?.data,
-    initialDataUpdatedAt: () => loadCachedHeroCounters(heroId)?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroCounters(heroId, query.data);
-  }, [query.data, heroId]);
-  return query;
-}
-
-function useHeroSynergy(heroId: number) {
-  const query = useQuery({
-    queryKey: ["hero-synergy", heroId],
-    queryFn: () => getHeroSynergy({ heroId }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroSynergy(heroId)?.data,
-    initialDataUpdatedAt: () => loadCachedHeroSynergy(heroId)?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroSynergy(heroId, query.data);
-  }, [query.data, heroId]);
-  return query;
-}
-
-function useHeroMaxFirst(heroId: number) {
-  const query = useQuery({
-    queryKey: ["hero-max-first", heroId],
-    queryFn: () => getHeroMaxFirst({ heroId }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    initialData: () => loadCachedHeroMaxFirst(heroId)?.data,
-    initialDataUpdatedAt: () => loadCachedHeroMaxFirst(heroId)?.savedAt ?? 0,
-  });
-  useEffect(() => {
-    if (query.data) saveCachedHeroMaxFirst(heroId, query.data);
-  }, [query.data, heroId]);
-  return query;
-}
-
-function useHeroVsItems(heroId: number, enemyHeroId: number | null) {
-  const query = useQuery({
-    queryKey: ["hero-vs-items", heroId, enemyHeroId],
-    queryFn: () => getHeroVsItems({ heroId, enemyHeroId: enemyHeroId ?? 0 }),
-    staleTime: 12 * 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    enabled: enemyHeroId !== null,
-    initialData: () =>
-      enemyHeroId !== null
-        ? loadCachedHeroVsItems(heroId, enemyHeroId)?.data
-        : undefined,
-    initialDataUpdatedAt: () =>
-      enemyHeroId !== null
-        ? loadCachedHeroVsItems(heroId, enemyHeroId)?.savedAt ?? 0
-        : 0,
-  });
-  useEffect(() => {
-    if (query.data && enemyHeroId !== null) {
-      saveCachedHeroVsItems(heroId, enemyHeroId, query.data);
-    }
-  }, [query.data, heroId, enemyHeroId]);
-  return query;
-}
 
 function formatCount(value: number): string {
   return Math.round(value).toLocaleString("pt-BR");
@@ -171,9 +52,6 @@ function complexityDots(complexity: number | null): string {
 }
 
 type RosterSort = "winrate" | "pickrate" | "nome" | "dificuldade";
-
-/** The Doorman is the owner's most played hero — the tab opens on him. */
-const DEFAULT_HERO_ID = 69;
 
 /**
  * Ability text in pt-BR when a translation exists, falling back to the
@@ -196,15 +74,7 @@ function abilityText(
 // Hero selector: search + sort + grid of all 44 playable heroes.
 // ---------------------------------------------------------------------------
 
-function HeroSelector({
-  heroes,
-  selectedId,
-  onSelect,
-}: {
-  heroes: HeroRosterHero[];
-  selectedId: number;
-  onSelect: (heroId: number) => void;
-}) {
+function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RosterSort>("winrate");
   const filtered = useMemo(() => {
@@ -269,55 +139,24 @@ function HeroSelector({
       ) : (
         <div
           className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
-          role="group"
-          aria-label="Selecionar herói"
         >
-          {filtered.map((h) => {
-            const active = h.heroId === selectedId;
-            return (
-              <button
-                key={h.heroId}
-                type="button"
-                onClick={() => onSelect(h.heroId)}
-                aria-pressed={active}
-                aria-label={`${h.name}, ${formatPct(h.winRate)} de vitórias, ${formatPct(h.pickRate)} de escolha`}
-                className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                  active
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
-                }`}
-              >
-                {h.iconUrl ? (
-                  <img
-                    src={h.iconUrl}
-                    alt=""
-                    className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg font-mono font-bold ${
-                      active ? "bg-black/20" : "bg-[var(--surface)] text-[var(--dim)]"
-                    }`}
-                  >
-                    {h.name.slice(0, 1)}
-                  </span>
-                )}
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-extrabold leading-tight">
-                    {h.name}
-                  </span>
-                  <span
-                    className={`block text-[11px] font-semibold leading-tight ${
-                      active ? "opacity-80" : "text-[var(--dim)]"
-                    }`}
-                  >
-                    {formatPct(h.winRate)} vitórias · {formatPct(h.pickRate)} escolha
-                  </span>
+          {filtered.map((h) => (
+            <Link
+              key={h.heroId}
+              to={heroPath(h)}
+              className="flex items-center gap-2.5 rounded-xl bg-[var(--surface-2)] px-2.5 py-2 text-[var(--text)] hover:bg-[var(--surface)]"
+            >
+              {h.iconUrl && (
+                <img src={h.iconUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" loading="lazy" />
+              )}
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-extrabold leading-tight">{h.name}</span>
+                <span className="block text-[11px] font-semibold leading-tight text-[var(--dim)]">
+                  {formatPct(h.winRate)} vitórias · {formatPct(h.pickRate)} escolha
                 </span>
-              </button>
-            );
-          })}
+              </span>
+            </Link>
+          ))}
         </div>
       )}
     </div>
@@ -487,12 +326,12 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold text-[var(--text)]">
                           {ability.name}
                           {ability.startTrained && (
-                            <span className="rounded-full bg-[var(--green)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#14240a]">
+                            <span className="rounded-full bg-[var(--green)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--on-status)]">
                               inicial
                             </span>
                           )}
                           {i === profile.abilities.length - 1 && (
-                            <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#241a02]">
+                            <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--on-status)]">
                               ultimate
                             </span>
                           )}
@@ -540,356 +379,6 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
           {profile.error ?? "Não consegui buscar o perfil desse herói agora."}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Meta: top items, top builds, ability orders, max-first.
-// Reuses the hero-meta op (same data as "Builds e itens do meta") and
-// the shared BuildDetailPanel — but without the "você" column: the
-// glossary works with no Steam profile at all.
-// ---------------------------------------------------------------------------
-
-type ItemSort = "escolha" | "winrate";
-
-function MetaSection({ hero }: { hero: HeroRosterHero }) {
-  const metaQuery = useHeroMeta(hero.heroId);
-  const maxFirstQuery = useHeroMaxFirst(hero.heroId);
-  const [itemSort, setItemSort] = useState<ItemSort>("escolha");
-  const [openBuildId, setOpenBuildId] = useState<number | null>(null);
-  const meta = metaQuery.data;
-  const maxFirst = maxFirstQuery.data;
-  useEffect(() => {
-    setOpenBuildId(null);
-  }, [hero.heroId]);
-
-  const sortedItems = useMemo(() => {
-    if (!meta) return [];
-    const list = [...meta.items];
-    if (itemSort === "winrate") list.sort((a, b) => b.winRate - a.winRate);
-    else list.sort((a, b) => b.pickRate - a.pickRate);
-    return list;
-  }, [meta, itemSort]);
-
-  const windowDate = meta?.windowStart
-    ? new Date(meta.windowStart).toLocaleDateString("pt-BR")
-    : null;
-
-  return (
-    <div>
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
-        Builds e itens do meta — {hero.name}
-      </h4>
-      <p className="mb-2 text-xs text-[var(--dim)]">
-        O que o pessoal mais usa com {hero.name} agora: as builds mais jogadas, os itens
-        mais escolhidos com a porcentagem de escolha e a ordem de habilidades mais comum.
-      </p>
-      {metaQuery.isPending && !meta ? (
-        <p className="text-sm text-[var(--dim)]">Buscando builds e itens do meta…</p>
-      ) : !meta?.available ? (
-        <p className="text-sm text-[var(--dim)]">
-          {meta?.error ?? "Não consegui buscar os dados do meta desse herói agora."}
-        </p>
-      ) : (
-        <>
-          {meta.builds.length > 0 && (
-            <div>
-              <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-                Builds mais jogadas
-              </h5>
-              <p className="mb-2 text-xs text-[var(--dim)]">
-                Toca numa build pra ver o ID e os itens dela.
-              </p>
-              <ul className="grid gap-2 lg:grid-cols-2">
-                {meta.builds.map((build, i) => {
-                  const open = openBuildId === build.buildId;
-                  return (
-                    <li key={build.buildId}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenBuildId(open ? null : build.buildId)}
-                        aria-expanded={open}
-                        aria-label={`${open ? "Fechar" : "Ver itens da build"} ${build.name}, ID ${build.buildId}`}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          open
-                            ? "bg-[var(--surface-2)] ring-2 ring-[var(--accent)]"
-                            : "bg-[var(--surface-2)] hover:bg-[var(--surface)]"
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 font-mono text-xs font-bold text-[var(--dim)]"
-                        >
-                          #{i + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className="block truncate text-sm font-bold text-[var(--text)]"
-                            title={build.name}
-                          >
-                            {build.name}
-                          </span>
-                          <span className="block text-xs text-[var(--dim)]">
-                            {formatCount(build.players)} jogadores · {formatCount(build.matches)}{" "}
-                            partidas
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-base font-bold text-[var(--text)]">
-                            {formatPct(build.winRate)}
-                          </span>
-                          <span className="block text-[11px] font-semibold text-[var(--dim)]">
-                            vitórias
-                          </span>
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 font-mono text-sm font-bold text-[var(--dim)]"
-                        >
-                          {open ? "▾" : "▸"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {openBuildId !== null && (
-                <BuildDetailPanel
-                  heroId={hero.heroId}
-                  buildId={openBuildId}
-                  onClose={() => setOpenBuildId(null)}
-                />
-              )}
-            </div>
-          )}
-
-          {meta.items.length > 0 && (
-            <div className="mt-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h5 className="text-sm font-extrabold text-[var(--text)]">
-                  Itens mais escolhidos{" "}
-                  <span className="font-semibold text-[var(--dim)]">
-                    ({formatCount(meta.heroMatchesTotal)} partidas com {hero.name})
-                  </span>
-                </h5>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--dim)]">
-                  Ordenar
-                  <select
-                    value={itemSort}
-                    onChange={(e) => setItemSort(e.target.value as ItemSort)}
-                    aria-label="Ordenar itens do meta"
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
-                  >
-                    <option value="escolha">Mais escolhidos</option>
-                    <option value="winrate">Maior taxa de vitória</option>
-                  </select>
-                </label>
-              </div>
-              <ul className="space-y-1.5">
-                {sortedItems.map((item, i) => {
-                  const buyTime = formatBuyTime(item.avgBuyTimeS);
-                  return (
-                    <li
-                      key={item.itemId}
-                      className="rounded-xl bg-[var(--surface-2)] px-3 py-2.5"
-                    >
-                      <div className="flex items-center gap-3">
-                        {item.iconUrl ? (
-                          <img
-                            src={item.iconUrl}
-                            alt={`Ícone de ${item.name}`}
-                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
-                            {item.name.slice(0, 1)}
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-bold text-[var(--text)]">
-                            <span className="mr-1.5 font-mono text-xs text-[var(--dim)]">
-                              #{i + 1}
-                            </span>
-                            {item.name}
-                          </span>
-                          <span className="block text-xs text-[var(--dim)]">
-                            {slotLabel(item.slotType)}
-                            {item.tier ? ` · tier ${item.tier}` : ""}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-base font-bold text-[var(--text)]">
-                            {formatPct(item.pickRate)}
-                          </span>
-                          <span className="block text-[11px] font-semibold text-[var(--dim)]">
-                            escolha
-                          </span>
-                        </span>
-                      </div>
-                      <div
-                        aria-hidden="true"
-                        className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]"
-                      >
-                        <div
-                          className="h-full rounded-full bg-[var(--accent)]"
-                          style={{ width: `${Math.min(item.pickRate * 100, 100)}%` }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-xs font-semibold text-[var(--dim)]">
-                        {formatPct(item.winRate)} de vitórias quando comprado
-                        {buyTime ? ` · compra média ${buyTime}` : ""}
-                        {item.sellRate !== null && item.sellRate !== undefined
-                          ? ` · vendido em ${formatPct(item.sellRate)} das compras`
-                          : ""}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {meta.abilityOrders.length > 0 && (
-            <div className="mt-3">
-              <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-                Ordem de habilidades mais usada
-              </h5>
-              <ul className="grid gap-2 lg:grid-cols-2">
-                {meta.abilityOrders.map((order, i) => (
-                  <li key={i} className="rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
-                    <p className="text-sm font-bold text-[var(--text)]">
-                      Abertura:{" "}
-                      {order.abilities
-                        .slice(0, 3)
-                        .map((a) => a.name)
-                        .join(" → ")}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--dim)]">
-                      {formatCount(order.matches)} partidas · {formatPct(order.winRate)} de
-                      vitórias
-                      {order.avgUpgradeTimesS && order.avgUpgradeTimesS.length > 0
-                        ? ` · 1º upgrade em média aos ${Math.round(order.avgUpgradeTimesS[0] ?? 0)}s`
-                        : ""}
-                    </p>
-                    <div className="mt-2 flex gap-1 overflow-x-auto pb-0.5">
-                      {order.abilities.map((ability, step) => (
-                        <span
-                          key={`${ability.itemId}-${step}`}
-                          className="relative shrink-0"
-                          title={`${step + 1}. ${ability.name}${order.avgUpgradeTimesS?.[step] !== undefined ? ` — em média aos ${Math.round(order.avgUpgradeTimesS[step] ?? 0)}s` : ""}`}
-                        >
-                          {ability.iconUrl ? (
-                            <img
-                              src={ability.iconUrl}
-                              alt={ability.name}
-                              className="h-8 w-8 rounded-lg object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)] font-mono text-[10px] font-bold text-[var(--dim)]">
-                              {step + 1}
-                            </span>
-                          )}
-                          <span
-                            aria-hidden="true"
-                            className="absolute -left-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 font-mono text-[9px] font-bold text-white"
-                          >
-                            {step + 1}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {maxFirstQuery.isPending && !maxFirst ? (
-            <p className="mt-3 text-sm text-[var(--dim)]">
-              Buscando qual habilidade maxar primeiro…
-            </p>
-          ) : maxFirst?.available ? (
-            <div className="mt-3">
-              <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-                Qual habilidade maxar primeiro
-              </h5>
-              <ul className="space-y-1.5">
-                {maxFirst.first.map((row, i) => (
-                  <li
-                    key={row.abilityId}
-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${
-                      i === 0 ? "bg-[var(--accent)]/15 ring-1 ring-[var(--accent)]" : "bg-[var(--surface-2)]"
-                    }`}
-                  >
-                    {row.iconUrl ? (
-                      <img
-                        src={row.iconUrl}
-                        alt={`Ícone de ${row.name}`}
-                        className="h-9 w-9 shrink-0 rounded-lg object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
-                        {row.name.slice(0, 1)}
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-[var(--text)]">
-                        {i === 0 && (
-                          <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
-                            maxar primeiro ·
-                          </span>
-                        )}
-                        {row.name}
-                      </span>
-                      <span className="block text-xs text-[var(--dim)]">
-                        {formatCount(row.matches)} partidas · {formatPct(row.winRate)} de
-                        vitórias
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-base font-bold text-[var(--text)]">
-                        {formatPct(
-                          row.matches /
-                            Math.max(
-                              maxFirst.first.reduce((s, r) => s + r.matches, 0) +
-                                (maxFirst.unmaxed?.matches ?? 0),
-                              1,
-                            ),
-                        )}
-                      </span>
-                      <span className="block text-[11px] font-semibold text-[var(--dim)]">
-                        dos jogadores
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {maxFirst.unmaxed && (
-                <p className="mt-1.5 text-xs text-[var(--dim)]">
-                  {formatCount(maxFirst.unmaxed.matches)} partidas sem nenhuma habilidade
-                  maxada primeiro ({formatPct(maxFirst.unmaxed.winRate)} de vitórias).
-                </p>
-              )}
-            </div>
-          ) : maxFirst && !maxFirst.available ? (
-            <p className="mt-3 text-sm text-[var(--dim)]">
-              {maxFirst.error ?? "Não consegui buscar qual habilidade maxar primeiro agora."}
-            </p>
-          ) : null}
-
-          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-            Meta da temporada atual
-            {windowDate ? ` (desde ${windowDate})` : ""}, da API comunitária do
-            Deadlock (deadlock-api.com) — amostra das partidas registradas, atualizada
-            diariamente. A % de escolha divide as partidas em que o item foi comprado
-            pelo total de partidas com o herói no mesmo período.
-          </p>
-        </>
-      )}
     </div>
   );
 }
@@ -959,7 +448,7 @@ function MatchupRow({
         <span className="shrink-0 text-right">
           <span
             className="block text-base font-bold"
-            style={{ color: tone === "bad" ? "#e5484d" : "#7fb800" }}
+            style={{ color: tone === "bad" ? "var(--red)" : "var(--green)" }}
           >
             {formatPct(winRate)}
           </span>
@@ -1225,77 +714,58 @@ function GuideSection({ hero }: { hero: HeroRosterHero }) {
 }
 
 // ---------------------------------------------------------------------------
-// The tab.
+// The area: hero list, or one hero split in short pages.
 // ---------------------------------------------------------------------------
 
-export function DeadlockGlossary() {
-  const rosterQuery = useHeroRoster();
-  const [heroId, setHeroId] = useState<number>(DEFAULT_HERO_ID);
+const SECTIONS = [["resumo", "Resumo"], ["builds", "Builds e itens"], ["confrontos", "Confrontos"], ["guia", "Guia"]] as const;
+
+export function HeroesArea({ slug }: { slug: string | undefined }) {
+  const { params } = useRoute();
+  const rosterQuery = useHeroRoster(useMetaFilter());
   const roster = rosterQuery.data;
-  const heroes = roster?.heroes ?? [];
-  const hero = heroes.find((h) => h.heroId === heroId) ?? heroes[0] ?? null;
-  const rosterById = useMemo(
-    () => new Map(heroes.map((h) => [h.heroId, h])),
-    [heroes],
-  );
-  const windowDate = roster?.windowStart
-    ? new Date(roster.windowStart).toLocaleDateString("pt-BR")
-    : null;
+  const heroes = useMemo(() => roster?.heroes ?? [], [roster]);
+  const rosterById = useMemo(() => new Map(heroes.map((h) => [h.heroId, h])), [heroes]);
+  const hero = heroes.find((h) => slugify(h.name) === slug);
+  const section = SECTIONS.find(([id]) => id === params.get("ver"))?.[0] ?? "resumo";
 
   return (
-    <div className="space-y-6">
-      <section>
-        <SectionTitle
-          right={
-            <span className="font-mono text-sm font-semibold text-[var(--dim)]">
-              Season 2
-            </span>
-          }
-        >
-          Glossário de Deadlock
-        </SectionTitle>
-        <p className="text-sm leading-relaxed text-[var(--dim)]">
-          Escolhe um herói pra ver tudo sobre ele: papel e dificuldade oficiais, taxa de
-          vitória, itens e builds do meta, ordem de habilidades, contra quem ele ganha e
-          perde, melhores duplas e um guia curto de como jogar. Funciona sem a chave da
-          Steam — os dados vêm da API comunitária do Deadlock.
-        </p>
-        <p className="mt-1 text-xs text-[var(--dim)]">
-          Ranked Beta Season 2 (05/11/2026–11/03/2027), patch de balanceamento 30/11/2026
-          {windowDate ? ` · dados desde ${windowDate}` : ""} · amostra das partidas
-          registradas, atualizada diariamente.
-        </p>
-      </section>
-
-      {rosterQuery.isPending && !roster ? (
+    <div className="space-y-4">
+      <MetaFilterBar />
+      {rosterQuery.isPending ? (
         <p className="text-sm text-[var(--dim)]">Buscando a lista de heróis…</p>
       ) : !roster?.available || heroes.length === 0 ? (
         <p className="text-sm text-[var(--dim)]">
           {roster?.error ?? "Não consegui buscar a lista de heróis agora."}
         </p>
+      ) : !hero ? (
+        <>
+          {slug && <p className="text-sm text-[var(--dim)]">Não achei esse herói neste recorte. Escolhe um da lista.</p>}
+          <HeroSelector heroes={heroes} />
+        </>
       ) : (
         <>
-          <HeroSelector
-            heroes={heroes}
-            selectedId={hero?.heroId ?? DEFAULT_HERO_ID}
-            onSelect={setHeroId}
+          <Link to={deadlockPath("/deadlock/herois")} className="inline-flex min-h-9 items-center text-sm font-bold text-[var(--accent)] underline">
+            Todos os heróis
+          </Link>
+          <Tabs
+            label={hero.name}
+            items={SECTIONS.map(([id, text]) => ({
+              to: heroPath(hero, id === "resumo" ? undefined : id),
+              text,
+              active: section === id,
+            }))}
           />
-          {hero && (
-            <div className="space-y-6">
-              <section className="rounded-3xl bg-[var(--surface)] p-5">
-                <HeroHeader hero={hero} />
-              </section>
-              <section className="rounded-3xl bg-[var(--surface)] p-5">
-                <MetaSection hero={hero} />
-              </section>
-              <section className="rounded-3xl bg-[var(--surface)] p-5">
-                <MatchupsSection hero={hero} rosterById={rosterById} />
-              </section>
-              <section className="rounded-3xl bg-[var(--surface)] p-5">
-                <GuideSection hero={hero} />
-              </section>
-            </div>
-          )}
+          <section key={hero.heroId} className="rounded-3xl bg-[var(--surface)] p-4 sm:p-5">
+            {section === "builds" ? (
+              <MetaSection hero={hero} />
+            ) : section === "confrontos" ? (
+              <MatchupsSection hero={hero} rosterById={rosterById} />
+            ) : section === "guia" ? (
+              <GuideSection hero={hero} />
+            ) : (
+              <HeroHeader hero={hero} />
+            )}
+          </section>
         </>
       )}
     </div>

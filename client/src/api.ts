@@ -11,10 +11,9 @@
 //      not blob keys. Field names are unchanged: `avatarUrl`,
 //      `capsuleUrl`, `heroUrl`, `hero.cardUrl` / `hero.iconUrl`,
 //      `item.iconUrl`, `ach.iconUrl`, `heroLineUrl` / `patronLineUrl`.
-//   2. `dashboard.snapshots` (and its alias `dashboard.daily`) always
-//      come back `[]`: there is no server DB. The client accumulates one
-//      snapshot per day in localStorage — see `recordDailySnapshot()`
-//      below.
+//   2. `dashboard.snapshots` holds one entry per day kept by the server.
+//      The client merges it with its own copy in localStorage — see
+//      `recordDailySnapshot()` below.
 //
 // No `@hatch/space-sdk`, no other imports. Works from any origin (the
 // API sends `Access-Control-Allow-Origin: *`); set the base URL with
@@ -103,7 +102,7 @@ export interface DashboardResponse {
     updatedAt: string;
   } | null;
   games: DashboardGame[];
-  /** Always [] from the server — see recordDailySnapshot(). */
+  /** One entry per day; merged with this browser's own in recordDailySnapshot(). */
   snapshots: DashboardSnapshot[];
   /** Alias of `snapshots` (same content). */
   daily: DashboardSnapshot[];
@@ -307,6 +306,21 @@ export interface DeadlockStatsArgs {
 }
 
 /** Deadlock stats from the community API (no Steam key needed). */
+/** Period and minimum rank behind every meta number. */
+export interface MetaFilter {
+  period: "temporada" | "30d" | "patch";
+  /** Rank tier (0 = all, 9 = Phantom…). */
+  tier: number;
+}
+
+export const DEFAULT_FILTER: MetaFilter = { period: "temporada", tier: 0 };
+
+export function getDeadlock<T>(op: string, params: Record<string, string | number> = {}): Promise<T> {
+  const qs = new URLSearchParams({ op });
+  for (const [key, value] of Object.entries(params)) qs.set(key, String(value));
+  return requestJson<T>(apiUrl(`/api/deadlock?${qs}`));
+}
+
 export async function getDeadlockStats(args: DeadlockStatsArgs): Promise<DeadlockStats> {
   const qs = new URLSearchParams({ op: "stats", steamId: args.steamId });
   const fresh = await requestJson<DeadlockStats>(apiUrl(`/api/deadlock?${qs}`));
@@ -350,6 +364,8 @@ export interface HeroMetaItem {
   avgSellTimeS?: number | null;
   /** Average buy time as a share of match duration (0-1), or null. */
   avgBuyTimeRelative?: number | null;
+  /** Win probability added vs. similar purchases, in percentage points. */
+  impact: { value: number; low: number; high: number } | null;
 }
 
 export interface HeroMetaAbilityOrder {
@@ -386,9 +402,8 @@ export interface HeroMetaArgs {
 }
 
 /** Top builds, most-picked items and ability orders for one hero. */
-export async function getHeroMeta(args: HeroMetaArgs): Promise<HeroMeta> {
-  const qs = new URLSearchParams({ op: "hero-meta", heroId: String(args.heroId) });
-  return requestJson<HeroMeta>(apiUrl(`/api/deadlock?${qs}`));
+export function getHeroMeta(args: { heroId: number; filter: MetaFilter }): Promise<HeroMeta> {
+  return getDeadlock("hero-meta", { heroId: args.heroId, ...args.filter });
 }
 
 // ---------------------------------------------------------------------------
@@ -489,8 +504,8 @@ export interface HeroRoster {
 }
 
 /** All 44 playable heroes with meta stats and ban rate (Season 2). */
-export async function getHeroRoster(): Promise<HeroRoster> {
-  return requestJson<HeroRoster>(apiUrl("/api/deadlock?op=hero-roster"));
+export function getHeroRoster(filter: MetaFilter): Promise<HeroRoster> {
+  return getDeadlock("hero-roster", { ...filter });
 }
 
 export interface HeroProfileAbility {
@@ -551,9 +566,8 @@ export interface HeroCounters {
 }
 
 /** 5 hardest + 5 easiest matchups for one hero (Season 2). */
-export async function getHeroCounters(args: { heroId: number }): Promise<HeroCounters> {
-  const qs = new URLSearchParams({ op: "hero-counters", heroId: String(args.heroId) });
-  return requestJson<HeroCounters>(apiUrl(`/api/deadlock?${qs}`));
+export function getHeroCounters(args: { heroId: number; filter: MetaFilter }): Promise<HeroCounters> {
+  return getDeadlock("hero-counters", { heroId: args.heroId, ...args.filter });
 }
 
 export interface HeroSynergyRow {
@@ -572,9 +586,8 @@ export interface HeroSynergy {
 }
 
 /** Top 5 same-team duos for one hero (Season 2). */
-export async function getHeroSynergy(args: { heroId: number }): Promise<HeroSynergy> {
-  const qs = new URLSearchParams({ op: "hero-synergy", heroId: String(args.heroId) });
-  return requestJson<HeroSynergy>(apiUrl(`/api/deadlock?${qs}`));
+export function getHeroSynergy(args: { heroId: number; filter: MetaFilter }): Promise<HeroSynergy> {
+  return getDeadlock("hero-synergy", { heroId: args.heroId, ...args.filter });
 }
 
 export interface HeroMaxFirstRow {
@@ -597,9 +610,8 @@ export interface HeroMaxFirst {
 }
 
 /** Which ability players max first with one hero (Season 2). */
-export async function getHeroMaxFirst(args: { heroId: number }): Promise<HeroMaxFirst> {
-  const qs = new URLSearchParams({ op: "hero-max-first", heroId: String(args.heroId) });
-  return requestJson<HeroMaxFirst>(apiUrl(`/api/deadlock?${qs}`));
+export function getHeroMaxFirst(args: { heroId: number; filter: MetaFilter }): Promise<HeroMaxFirst> {
+  return getDeadlock("hero-max-first", { heroId: args.heroId, ...args.filter });
 }
 
 export interface HeroVsItem {
@@ -625,16 +637,12 @@ export interface HeroVsItems {
 }
 
 /** Top items bought with one hero in matches against one enemy hero. */
-export async function getHeroVsItems(args: {
+export function getHeroVsItems(args: {
   heroId: number;
   enemyHeroId: number;
+  filter: MetaFilter;
 }): Promise<HeroVsItems> {
-  const qs = new URLSearchParams({
-    op: "hero-vs-items",
-    heroId: String(args.heroId),
-    enemyId: String(args.enemyHeroId),
-  });
-  return requestJson<HeroVsItems>(apiUrl(`/api/deadlock?${qs}`));
+  return getDeadlock("hero-vs-items", { heroId: args.heroId, enemyId: args.enemyHeroId, ...args.filter });
 }
 
 /** Voice lines + title theme for one animated Deadlock match card. */
@@ -851,7 +859,11 @@ export function recordDailySnapshot(dashboard: DashboardResponse): DashboardSnap
     gameCount: dashboard.games.length,
     level: dashboard.profile?.level ?? null,
   };
-  const history = loadDailySnapshots(dashboard.steamId);
+  // Dias registrados em outro aparelho ou pelo cron chegam do servidor.
+  const byDay = new Map(
+    [...loadDailySnapshots(dashboard.steamId), ...dashboard.snapshots].map((s) => [s.day, s]),
+  );
+  const history = [...byDay.values()];
   const existing = history.findIndex((s) => s.day === today.day);
   if (existing >= 0) history[existing] = today;
   else history.push(today);
@@ -960,247 +972,16 @@ export function saveCachedAchievementsHub(steamId: string, hub: AchievementsHubR
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cached per-hero meta in localStorage (last good fetch, per hero).
-// Analytics refresh daily upstream, so one day of cache is plenty and
-// the section renders instantly when switching heroes.
-// ---------------------------------------------------------------------------
-
-const HERO_META_CACHE_KEY = "monitor-steam:hero-meta";
-
-interface HeroMetaCacheEntry {
-  savedAt: number;
-  meta: HeroMeta;
-}
-
-/** Last good meta payload for one hero, with the time it was saved. */
-export function loadCachedHeroMeta(
-  heroId: number,
-): { meta: HeroMeta; savedAt: number } | null {
+/** Copies older versions kept in this browser and nothing reads anymore. */
+export function dropOldCaches(): void {
   try {
-    const raw = localStorage.getItem(`${HERO_META_CACHE_KEY}:${heroId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const entry = parsed as HeroMetaCacheEntry;
-    if (typeof entry.savedAt !== "number") return null;
-    if (typeof entry.meta !== "object" || entry.meta === null) return null;
-    if (!entry.meta.available || !Array.isArray(entry.meta.items)) return null;
-    return { meta: entry.meta, savedAt: entry.savedAt };
+    for (const key of Object.keys(localStorage)) {
+      if (/^monitor-steam:(hero-|build-detail)/.test(key)) localStorage.removeItem(key);
+    }
   } catch {
-    return null;
+    // storage blocked
   }
 }
 
-export function saveCachedHeroMeta(heroId: number, meta: HeroMeta): void {
-  if (!meta.available) return;
-  try {
-    const entry: HeroMetaCacheEntry = { savedAt: Date.now(), meta };
-    localStorage.setItem(`${HERO_META_CACHE_KEY}:${heroId}`, JSON.stringify(entry));
-  } catch {
-    // storage full/blocked: the section just fetches live next time
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Cached build details in localStorage (last good fetch, per hero+build).
-// Builds change rarely, so one day of cache is plenty.
-// ---------------------------------------------------------------------------
-
-const BUILD_DETAIL_CACHE_KEY = "monitor-steam:build-detail";
-
-interface BuildDetailCacheEntry {
-  savedAt: number;
-  detail: BuildDetail;
-}
-
-/** Last good build detail for one hero+build, with the time it was saved. */
-export function loadCachedBuildDetail(
-  heroId: number,
-  buildId: number,
-): { detail: BuildDetail; savedAt: number } | null {
-  try {
-    const raw = localStorage.getItem(`${BUILD_DETAIL_CACHE_KEY}:${heroId}:${buildId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const entry = parsed as BuildDetailCacheEntry;
-    if (typeof entry.savedAt !== "number") return null;
-    if (typeof entry.detail !== "object" || entry.detail === null) return null;
-    if (!entry.detail.available || !Array.isArray(entry.detail.categories)) return null;
-    return { detail: entry.detail, savedAt: entry.savedAt };
-  } catch {
-    return null;
-  }
-}
-
-export function saveCachedBuildDetail(
-  heroId: number,
-  buildId: number,
-  detail: BuildDetail,
-): void {
-  if (!detail.available) return;
-  try {
-    const entry: BuildDetailCacheEntry = { savedAt: Date.now(), detail };
-    localStorage.setItem(
-      `${BUILD_DETAIL_CACHE_KEY}:${heroId}:${buildId}`,
-      JSON.stringify(entry),
-    );
-  } catch {
-    // storage full/blocked: the detail just fetches live next time
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Cached glossary payloads in localStorage (last good fetch).
-// Same pattern as hero-meta: analytics refresh daily upstream, so one
-// day of cache is plenty and the tab renders instantly when switching
-// heroes. The roster is global (no hero id in the key); the rest are
-// per hero (vs-items per hero pair). Only `available` payloads cached.
-// ---------------------------------------------------------------------------
-
-interface GlossaryCacheEntry<T> {
-  savedAt: number;
-  data: T;
-}
-
-function loadCachedGlossary<T>(
-  key: string,
-  isValid: (data: T) => boolean,
-): { data: T; savedAt: number } | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const entry = parsed as GlossaryCacheEntry<T>;
-    if (typeof entry.savedAt !== "number") return null;
-    if (typeof entry.data !== "object" || entry.data === null) return null;
-    if (!isValid(entry.data)) return null;
-    return { data: entry.data, savedAt: entry.savedAt };
-  } catch {
-    return null;
-  }
-}
-
-function saveCachedGlossary<T>(key: string, data: T, isValid: (data: T) => boolean): void {
-  if (!isValid(data)) return;
-  try {
-    const entry: GlossaryCacheEntry<T> = { savedAt: Date.now(), data };
-    localStorage.setItem(key, JSON.stringify(entry));
-  } catch {
-    // storage full/blocked: the tab just fetches live next time
-  }
-}
-
-const HERO_ROSTER_CACHE_KEY = "monitor-steam:hero-roster";
-const HERO_PROFILE_CACHE_KEY = "monitor-steam:hero-profile";
-const HERO_COUNTERS_CACHE_KEY = "monitor-steam:hero-counters";
-const HERO_SYNERGY_CACHE_KEY = "monitor-steam:hero-synergy";
-const HERO_MAX_FIRST_CACHE_KEY = "monitor-steam:hero-max-first";
-const HERO_VS_ITEMS_CACHE_KEY = "monitor-steam:hero-vs-items";
-
-export function loadCachedHeroRoster(): { data: HeroRoster; savedAt: number } | null {
-  return loadCachedGlossary<HeroRoster>(
-    HERO_ROSTER_CACHE_KEY,
-    (d) => d.available && Array.isArray(d.heroes),
-  );
-}
-
-export function saveCachedHeroRoster(roster: HeroRoster): void {
-  saveCachedGlossary<HeroRoster>(
-    HERO_ROSTER_CACHE_KEY,
-    roster,
-    (d) => d.available && Array.isArray(d.heroes),
-  );
-}
-
-export function loadCachedHeroProfile(
-  heroId: number,
-): { data: HeroProfile; savedAt: number } | null {
-  return loadCachedGlossary<HeroProfile>(
-    `${HERO_PROFILE_CACHE_KEY}:${heroId}`,
-    (d) => d.available && Array.isArray(d.abilities),
-  );
-}
-
-export function saveCachedHeroProfile(heroId: number, profile: HeroProfile): void {
-  saveCachedGlossary<HeroProfile>(
-    `${HERO_PROFILE_CACHE_KEY}:${heroId}`,
-    profile,
-    (d) => d.available && Array.isArray(d.abilities),
-  );
-}
-
-export function loadCachedHeroCounters(
-  heroId: number,
-): { data: HeroCounters; savedAt: number } | null {
-  return loadCachedGlossary<HeroCounters>(
-    `${HERO_COUNTERS_CACHE_KEY}:${heroId}`,
-    (d) => d.available && Array.isArray(d.worst) && Array.isArray(d.best),
-  );
-}
-
-export function saveCachedHeroCounters(heroId: number, counters: HeroCounters): void {
-  saveCachedGlossary<HeroCounters>(
-    `${HERO_COUNTERS_CACHE_KEY}:${heroId}`,
-    counters,
-    (d) => d.available && Array.isArray(d.worst) && Array.isArray(d.best),
-  );
-}
-
-export function loadCachedHeroSynergy(
-  heroId: number,
-): { data: HeroSynergy; savedAt: number } | null {
-  return loadCachedGlossary<HeroSynergy>(
-    `${HERO_SYNERGY_CACHE_KEY}:${heroId}`,
-    (d) => d.available && Array.isArray(d.topDuos),
-  );
-}
-
-export function saveCachedHeroSynergy(heroId: number, synergy: HeroSynergy): void {
-  saveCachedGlossary<HeroSynergy>(
-    `${HERO_SYNERGY_CACHE_KEY}:${heroId}`,
-    synergy,
-    (d) => d.available && Array.isArray(d.topDuos),
-  );
-}
-
-export function loadCachedHeroMaxFirst(
-  heroId: number,
-): { data: HeroMaxFirst; savedAt: number } | null {
-  return loadCachedGlossary<HeroMaxFirst>(
-    `${HERO_MAX_FIRST_CACHE_KEY}:${heroId}`,
-    (d) => d.available && Array.isArray(d.first),
-  );
-}
-
-export function saveCachedHeroMaxFirst(heroId: number, maxFirst: HeroMaxFirst): void {
-  saveCachedGlossary<HeroMaxFirst>(
-    `${HERO_MAX_FIRST_CACHE_KEY}:${heroId}`,
-    maxFirst,
-    (d) => d.available && Array.isArray(d.first),
-  );
-}
-
-export function loadCachedHeroVsItems(
-  heroId: number,
-  enemyHeroId: number,
-): { data: HeroVsItems; savedAt: number } | null {
-  return loadCachedGlossary<HeroVsItems>(
-    `${HERO_VS_ITEMS_CACHE_KEY}:${heroId}:${enemyHeroId}`,
-    (d) => d.available && Array.isArray(d.items),
-  );
-}
-
-export function saveCachedHeroVsItems(
-  heroId: number,
-  enemyHeroId: number,
-  vsItems: HeroVsItems,
-): void {
-  saveCachedGlossary<HeroVsItems>(
-    `${HERO_VS_ITEMS_CACHE_KEY}:${heroId}:${enemyHeroId}`,
-    vsItems,
-    (d) => d.available && Array.isArray(d.items),
-  );
-}
+/** Fired when the server no longer accepts this session. */
+export const SIGNED_OUT_EVENT = "monitor-steam:signed-out";
