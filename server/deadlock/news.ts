@@ -2,18 +2,7 @@
 
 import { remember } from "../responseCache.js";
 import { deadlockGet, rowsOf } from "./client.js";
-
-export interface NewsItem {
-  id: string;
-  title: string;
-  date: string;
-  url: string;
-  source: "forum" | "steam";
-  /** `balance` = atualização de jogo; `news` = evento, correção, anúncio. */
-  kind: "balance" | "news";
-  /** Texto puro: o HTML de origem nunca chega ao navegador. */
-  text: string;
-}
+import type { NewsItem } from "../../shared/deadlock.js";
 
 const ENTITIES: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—",

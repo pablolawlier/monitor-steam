@@ -121,8 +121,11 @@ async function catalog<T>(
 
 /** Shop items by id; abilities are not in it. */
 export function shopCatalog(): Promise<Map<number, ShopItem>> {
-  return catalog("shop", "/v1/assets/items/by-type/upgrade", (r) => {
-    const name = text(r.name);
+  return catalog("shop2", "/v1/assets/items/by-type/upgrade", (r) => {
+    // Itens de evento vêm sem nome de exibição: "upgrade_yule_log".
+    const name = text(r.name)?.replace(/^upgrade_(.+)$/, (_, id: string) =>
+      id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    );
     return name
       ? {
           name,

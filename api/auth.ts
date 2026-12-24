@@ -7,14 +7,17 @@
 //
 // Ops públicas (sem sessão): register, login.
 // Ops com sessão: logout, me, sync-profiles.
-// Ops só de admin: list-users, approve, reject, set-role.
+// Ops só de admin: list-users, approve, reject, set-role, create-reset.
+// Senha: reset-password (com o token do link). Avisos: alerts-get/save/remove.
 //
 // Sem o Redis configurado, qualquer op responde 503 auth_not_configured
 // (o banco ainda não existe — ver docs/AUTH-ARCHITECTURE.md, seção 2).
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { isDiscordWebhook, loadAlerts, removeAlerts, saveAlerts, sendDiscord } from "../server/alerts.js";
 import {
   KvError,
+  kvCommand,
   kvConfigured,
   kvGet,
   kvMGet,
@@ -43,6 +46,7 @@ import {
   readSessionToken,
   requireAdmin,
   requireSession,
+  resetKey,
   sessionCookieHeader,
   toPublicUser,
   userKey,
@@ -462,6 +466,79 @@ async function handleSetRole(
   return { status: 200, json: { user: toPublicUser(target) } };
 }
 
+// --- Senha esquecida: o admin gera um link de uso único, válido por 1 hora.
+
+type Out = { status: number; json: unknown; setCookie?: string };
+
+const RESET_TTL_SECONDS = 60 * 60;
+
+async function handleCreateReset(body: Record<string, unknown>, req: VercelRequest): Promise<Out> {
+  await requireAdmin(req);
+  const target = await loadUser(asString(body.userId) ?? "");
+  if (!target) return { status: 404, json: errBody("user_not_found", "Usuário não encontrado.") };
+  const token = randomBytes(32).toString("base64url");
+  await kvSet(resetKey(token), target.id, { ex: RESET_TTL_SECONDS });
+  return { status: 200, json: { token } };
+}
+
+async function handleResetPassword(body: Record<string, unknown>, req: VercelRequest): Promise<Out> {
+  const rl = await checkRateLimit(
+    rateLimitKey("reset:ip", clientIp(req)),
+    RATE_LIMITS.loginByIp.limit,
+    RATE_LIMITS.loginByIp.windowSeconds,
+  );
+  if (!rl.allowed) {
+    return { status: 429, json: errBody("too_many_attempts", "Muitas tentativas — tenta de novo em alguns minutos.") };
+  }
+  const password = asString(body.password);
+  if (!password || !isValidPassword(password)) {
+    return { status: 400, json: errBody("invalid_password", "A senha precisa ter de 8 a 128 caracteres.") };
+  }
+  const passwordHash = await hashPassword(password);
+  // GETDEL: dois usos simultâneos do mesmo link não passam os dois.
+  const userId = await kvCommand<string | null>(["GETDEL", resetKey(asString(body.token) ?? "")]);
+  const user = userId ? await loadUser(userId) : null;
+  if (!user) {
+    return { status: 400, json: errBody("invalid_reset", "Este link já foi usado ou expirou. Pede um novo ao administrador.") };
+  }
+  await saveUser({ ...user, passwordHash, sessionsValidAfter: new Date().toISOString() });
+  return { status: 200, json: { ok: true } };
+}
+
+// --- Avisos no Discord (server/alerts.ts) ----------------------------------
+
+async function handleAlerts(body: Record<string, unknown>, req: VercelRequest): Promise<Out> {
+  const user = await requireSession(req);
+  const current = await loadAlerts(user.id);
+  if (body.op === "alerts-remove") {
+    await removeAlerts(user.id);
+    return { status: 200, json: { configured: false, news: false, rank: false } };
+  }
+  if (body.op === "alerts-save") {
+    const typed = asString(body.webhook)?.trim();
+    const webhook = typed || current?.webhook;
+    if (!webhook || !isDiscordWebhook(webhook)) {
+      return { status: 400, json: errBody("invalid_webhook", "Cola a URL de um webhook do Discord (https://discord.com/api/webhooks/…).") };
+    }
+    const next = {
+      webhook,
+      news: body.news === true,
+      rank: body.rank === true,
+      newsSince: current?.news ? current.newsSince : new Date().toISOString(),
+      lastRank: current?.rank ? current.lastRank : null,
+    };
+    if (typed && !(await sendDiscord(webhook, "Monitor Steam conectado: os avisos chegam neste canal."))) {
+      return { status: 400, json: errBody("webhook_failed", "O Discord não aceitou esse webhook. Confere se ele ainda existe.") };
+    }
+    await saveAlerts(user.id, next);
+    return { status: 200, json: { configured: true, news: next.news, rank: next.rank } };
+  }
+  return {
+    status: 200,
+    json: { configured: current !== null, news: current?.news ?? false, rank: current?.rank ?? false },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
@@ -531,13 +608,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       case "set-role":
         out = await handleSetRole(body, req);
         break;
+      case "create-reset":
+        out = await handleCreateReset(body, req);
+        break;
+      case "reset-password":
+        out = await handleResetPassword(body, req);
+        break;
+      case "alerts-get":
+      case "alerts-save":
+      case "alerts-remove":
+        out = await handleAlerts(body, req);
+        break;
       default:
         res
           .status(400)
           .json(
             errBody(
               "unknown_op",
-              "Op desconhecida. Usa \"register\", \"login\", \"logout\", \"me\", \"sync-profiles\", \"list-users\", \"approve\", \"reject\" ou \"set-role\".",
+              "Op desconhecida.",
             ),
           );
         return;

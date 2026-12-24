@@ -3,26 +3,7 @@
 import { remember } from "../responseCache.js";
 import { DAY, UpstreamNotFound, deadlockGet, numField, rowsOf } from "./client.js";
 import { currentSeason } from "./window.js";
-
-export interface PlayerMatch {
-  id: number;
-  /** Unix seconds. */
-  t: number;
-  heroId: number;
-  mode: "normal" | "ranked" | "brawl";
-  won: boolean;
-  k: number;
-  d: number;
-  a: number;
-  souls: number;
-  lastHits: number;
-  denies: number;
-  durationS: number;
-  /** Rank com que entrou na partida (tier*10 + subrank), só em ranqueada. */
-  badge: number | null;
-  /** Pontos de rank ganhos ou perdidos. */
-  delta: number | null;
-}
+import type { PlayerMatch, RankTier, PlayerResponse, SocialRow, SocialResponse } from "../../shared/deadlock.js";
 
 /** Partidas públicas, mais recentes primeiro. Lobbies privados (match_mode
  *  2) e abandonos sem resultado ficam de fora. */
@@ -51,13 +32,6 @@ export async function fetchPlayerMatches(accountId: number): Promise<PlayerMatch
     .sort((a, b) => b.id - a.id);
 }
 
-interface RankTier {
-  tier: number;
-  name: string;
-  color: string | null;
-  images: (string | null)[];
-}
-
 export function fetchRankTiers(): Promise<RankTier[]> {
   return remember("ranks", 7 * DAY, async () => {
     const tiers = rowsOf(await deadlockGet("/v1/assets/ranks")).map((r): RankTier => {
@@ -83,18 +57,6 @@ function fetchDistribution(): Promise<{ badge: number; players: number }[]> {
     if (rows.length === 0) throw new Error("Sem distribuição de ranks.");
     return rows.sort((a, b) => a.badge - b.badge);
   });
-}
-
-export interface PlayerResponse {
-  available: boolean;
-  error: string | null;
-  matches: PlayerMatch[];
-  /** Rank ao fim da última ranqueada; null se nunca jogou ranqueada. */
-  badge: number | null;
-  tiers: RankTier[];
-  distribution: { badge: number; players: number }[];
-  season: { name: string; start: number; end: number };
-  updatedAt: string | null;
 }
 
 export async function handlePlayer(accountId: number): Promise<PlayerResponse> {
@@ -134,21 +96,6 @@ export async function handlePlayer(accountId: number): Promise<PlayerResponse> {
       updatedAt: null,
     };
   }
-}
-
-interface SocialRow {
-  accountId: number;
-  name: string;
-  avatarUrl: string | null;
-  matches: number;
-  wins: number;
-}
-
-export interface SocialResponse {
-  available: boolean;
-  error: string | null;
-  mates: SocialRow[];
-  enemies: SocialRow[];
 }
 
 /** Quem mais joga com e contra a pessoa, no modo normal. */

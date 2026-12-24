@@ -1,30 +1,7 @@
 // Linha do tempo de uma partida, vista por um jogador dela.
 
 import { deadlockGet, heroCatalog, numField, rowsOf, shopCatalog } from "./client.js";
-
-export interface MatchTimelineResponse {
-  available: boolean;
-  error: string | null;
-  matchId: number;
-  durationS: number;
-  won: boolean | null;
-  /** Almas ao longo da partida: do jogador e a vantagem do time dele. */
-  points: { t: number; souls: number; lead: number }[];
-  kills: { t: number; hero: string }[];
-  deaths: { t: number; hero: string }[];
-  objectives: { t: number; mine: boolean }[];
-  items: { t: number; soldAt: number | null; name: string; iconUrl: string | null }[];
-  players: {
-    hero: string;
-    iconUrl: string | null;
-    mine: boolean;
-    me: boolean;
-    k: number;
-    d: number;
-    a: number;
-    souls: number;
-  }[];
-}
+import type { MatchTimelineResponse } from "../../shared/deadlock.js";
 
 export async function handleMatch(matchId: number, accountId: number): Promise<MatchTimelineResponse> {
   const empty: MatchTimelineResponse = {
