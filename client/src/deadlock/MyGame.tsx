@@ -65,7 +65,7 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
       ) : view === "partidas" ? (
         <Matches player={player} hero={hero} onOpen={setOpenMatch} />
       ) : (
-        <Evolution player={player} hero={hero} name={profile.personaName} setNotice={setNotice} />
+        <Evolution player={player} hero={hero} name={profile.personaName} setNotice={setNotice} onOpen={setOpenMatch} />
       )}
       {openMatch !== null && (
         <Suspense fallback={null}>
@@ -99,7 +99,7 @@ function usePeriod(player: PlayerResponse) {
   return { period, mode, matches, now, patchAt, patchTitle: patch?.title ?? null };
 }
 
-function Evolution({ player, hero, name, setNotice }: { player: PlayerResponse; hero: HeroLookup; name: string; setNotice: (t: string) => void }) {
+function Evolution({ player, hero, name, setNotice, onOpen }: { player: PlayerResponse; hero: HeroLookup; name: string; setNotice: (t: string) => void; onOpen: (id: number) => void }) {
   const { period, mode, matches, now, patchAt, patchTitle } = usePeriod(player);
   const total = summarize(matches);
   const [low, high] = winRateRange(total.wins, total.matches);
@@ -114,6 +114,7 @@ function Evolution({ player, hero, name, setNotice }: { player: PlayerResponse; 
 
   return (
     <>
+      <RankBanner player={player} />
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         <Choice label="Período" value={period} options={PERIODS} onChange={(v) => setParams({ de: v === "90" ? null : v })} />
         <Choice label="Modo" value={mode} options={MODES} onChange={(v) => setParams({ modo: v === "todas" ? null : v })} />
@@ -122,13 +123,14 @@ function Evolution({ player, hero, name, setNotice }: { player: PlayerResponse; 
         <Panel title="Nenhuma partida nesse recorte"><Message>Escolhe um período maior ou outro modo.</Message></Panel>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Ribbon matches={matches} hero={hero} onOpen={onOpen} />
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-[var(--border)] py-5 sm:grid-cols-4">
             <Tile value={pct(total.winRate)} label="vitórias" note={`${total.wins} de ${total.matches} · provável ${Math.round(low * 100)}–${Math.round(high * 100)}%`} />
             <Tile value={formatKda(total.kda)} label="KDA" note={`${decimal(total.deaths)} mortes por partida`} />
             <Tile value={count(total.soulsPerMin)} label="almas por minuto" />
             <Tile value={`${count(total.hours)}h`} label="em partida" note={`maior sequência: ${bestStreak(matches)} vitórias`} />
           </div>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-x-10 gap-y-6 lg:grid-cols-2">
             <RankPanel player={player} />
             <Panel title="Vitórias ao longo do tempo" note={`${every}. Trechos com menos de 3 partidas ficam em branco.`}>
               <LineChart title="Taxa de vitória" points={series((b) => b.winRate)} format={pct} reference={{ value: 0.5, label: "50%" }} />
@@ -153,28 +155,66 @@ function rankName(player: Pick<PlayerResponse, "tiers">, badge: number): string 
   return `${player.tiers.find((t) => t.tier === Math.floor(badge / 10))?.name ?? `Rank ${Math.floor(badge / 10)}`} ${badge % 10}`;
 }
 
+function RankBanner({ player }: { player: PlayerResponse }) {
+  if (player.badge === null) return null;
+  const image = player.tiers.find((t) => t.tier === Math.floor(player.badge! / 10))?.images[(player.badge % 10) - 1];
+  const below = rankPercentile(player.distribution, player.badge);
+  return (
+    <div className="flex items-center gap-4 sm:gap-6">
+      {image && <img src={image} alt="" className="h-24 w-24 shrink-0 object-contain sm:h-36 sm:w-36" />}
+      <div className="min-w-0">
+        <p className="wide text-2xl font-black leading-none text-[var(--text)] sm:text-6xl">{rankName(player, player.badge)}</p>
+        {below !== null && (
+          <p className="mt-2 text-base text-[var(--dim)]">Acima de {pct(Math.min(below, 0.999))} dos jogadores ranqueados da temporada</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Partidas em ordem, a mais recente à direita: vitória sobe, derrota desce. */
+function Ribbon({ matches, hero, onOpen }: { matches: PlayerMatch[]; hero: HeroLookup; onOpen: (id: number) => void }) {
+  const list = matches.slice(0, 24).reverse();
+  return (
+    <section aria-label="Últimas partidas em sequência">
+      <p className="text-sm text-[var(--dim)]">Vitórias acima da linha, derrotas abaixo. Toca para abrir a partida.</p>
+      {/* row-reverse: a rolagem já começa na partida mais recente. */}
+      <div className="mt-2 flex flex-row-reverse overflow-x-auto">
+        <ol className="flex w-full min-w-max">
+          {list.map((m) => (
+            <li key={m.id} className="relative h-24 w-10 shrink-0 grow border-[var(--border)]">
+              <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px bg-[var(--border)]" />
+              <button
+                type="button"
+                onClick={() => onOpen(m.id)}
+                title={`${hero(m.heroId).name}, ${m.k}/${m.d}/${m.a}, ${shortDate(m.t)}`}
+                aria-label={`${m.won ? "Vitória" : "Derrota"} com ${hero(m.heroId).name}, ${m.k}/${m.d}/${m.a}, ${shortDate(m.t)}`}
+                className={`absolute left-1/2 flex h-12 w-9 -translate-x-1/2 justify-center ${
+                  m.won ? "top-0 items-start border-b-4 border-[var(--green)]" : "bottom-0 items-end border-t-4 border-[var(--red)]"
+                }`}
+              >
+                <Portrait url={hero(m.heroId).iconUrl} name={hero(m.heroId).name} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 function RankPanel({ player }: { player: PlayerResponse }) {
   const ranked = useMemo(() => player.matches.filter((m) => m.badge !== null).slice(0, 200).reverse(), [player.matches]);
   if (player.badge === null || ranked.length === 0) {
     return <Panel title="Rank"><Message>Joga uma partida ranqueada para ver seu rank e a evolução dele aqui.</Message></Panel>;
   }
-  const tier = player.tiers.find((t) => t.tier === Math.floor(player.badge! / 10));
-  const image = tier?.images[(player.badge % 10) - 1];
-  const below = rankPercentile(player.distribution, player.badge);
   const positions = ranked.map((m) => rankPosition(m.badge!));
   const floor = Math.floor(Math.min(...positions) / 6) * 6;
   const top = Math.max(...positions);
   const ticks = Array.from({ length: Math.floor((top - floor) / 6) + 2 }, (_, i) => floor + i * 6);
   const nameAt = (position: number): string => rankName(player, (Math.floor(position / 6) + 1) * 10 + (position % 6) + 1);
   return (
-    <Panel title="Rank" note={`Rank com que você entrou em cada uma das últimas ${ranked.length} ranqueadas, inclusive de temporadas passadas.`}>
-      <div className="mb-3 flex items-center gap-3">
-        {image && <img src={image} alt="" className="h-14 w-14 object-contain" />}
-        <div>
-          <p className="text-xl font-black text-[var(--text)]">{rankName(player, player.badge)}</p>
-          {below !== null && <p className="text-sm text-[var(--dim)]">Acima de {pct(Math.min(below, 0.999))} dos jogadores ranqueados da temporada</p>}
-        </div>
-      </div>
+    <Panel title="Evolução do rank" note={`Rank com que você entrou em cada uma das últimas ${ranked.length} ranqueadas, inclusive de temporadas passadas.`}>
       <LineChart
         title="Evolução do rank"
         points={ranked.map((m) => ({
@@ -229,9 +269,9 @@ function Level({ matches, badge, tiers, hero }: { matches: PlayerMatch[]; badge:
                     <strong className="text-[var(--text)]">{decimal(r.value)}</strong> · meio {decimal(r.typical)}
                   </span>
                 </div>
-                <div className="relative mt-1.5 h-2 rounded-full bg-[var(--border)]" role="img" aria-label={`Posição ${Math.round(r.score)} de 100`}>
-                  <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${r.score}%` }} />
-                  <span aria-hidden="true" className="absolute -top-0.5 left-1/2 h-3 w-0.5 bg-[var(--text)]" />
+                <div className="relative mt-1.5 h-2 bg-[var(--border)]" role="img" aria-label={`Posição ${Math.round(r.score)} de 100`}>
+                  <div className="h-full bg-[var(--accent)]" style={{ width: `${r.score}%` }} />
+                  <span aria-hidden="true" className="absolute -top-1 left-1/2 h-4 w-1 bg-[var(--sapphire)]" />
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--dim)]">melhor que cerca de {Math.round(r.score)}% das partidas</p>
               </li>

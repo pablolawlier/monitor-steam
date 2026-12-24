@@ -480,6 +480,8 @@ export interface HeroRosterHero {
   gunTag: string | null;
   iconUrl: string | null;
   cardUrl: string | null;
+  /** Official name lettering (white SVG). */
+  nameUrl: string | null;
   colorHex: string | null;
   matches: number;
   wins: number;

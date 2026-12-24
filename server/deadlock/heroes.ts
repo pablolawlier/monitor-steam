@@ -58,6 +58,8 @@ interface HeroRosterHero {
   gunTag: string | null;
   iconUrl: string | null;
   cardUrl: string | null;
+  /** Letreiro oficial do nome, em SVG branco. */
+  nameUrl: string | null;
   colorHex: string | null;
   matches: number;
   wins: number;
@@ -159,7 +161,8 @@ export async function handleHeroRoster(w: MetaWindow): Promise<HeroRosterRespons
           : [],
         gunTag: typeof h.gun_tag === "string" ? h.gun_tag : null,
         iconUrl: images.icon_image_small ?? images.icon_hero_card ?? null,
-        cardUrl: images.icon_hero_card ?? null,
+        cardUrl: images.icon_hero_card_webp ?? images.icon_hero_card ?? null,
+        nameUrl: images.name_image ?? null,
         colorHex: colors.style_hex ?? null,
         matches,
         wins,
@@ -410,7 +413,7 @@ export async function handleHeroProfile(heroId: number): Promise<HeroProfileResp
       colorHex: colors.style_hex ?? null,
       lore,
       iconUrl: images.icon_image_small ?? images.icon_hero_card ?? null,
-      cardUrl: images.icon_hero_card ?? null,
+      cardUrl: images.icon_hero_card_webp ?? images.icon_hero_card ?? null,
       startingStats,
       levelUp,
       abilities,

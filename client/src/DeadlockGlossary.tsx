@@ -46,11 +46,6 @@ function formatStatValue(value: number): string {
     : value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 }
 
-function complexityDots(complexity: number | null): string {
-  if (complexity === null) return "—";
-  return "●".repeat(complexity) + "○".repeat(Math.max(4 - complexity, 0));
-}
-
 type RosterSort = "winrate" | "pickrate" | "nome" | "dificuldade";
 
 /**
@@ -73,6 +68,11 @@ function abilityText(
 // ---------------------------------------------------------------------------
 // Hero selector: search + sort + grid of all 44 playable heroes.
 // ---------------------------------------------------------------------------
+
+/** Cor oficial do herói, escurecida. Com texto por cima, 42% é o máximo que
+ *  mantém contraste 4,5 no herói de cor mais clara (Graves). */
+const heroTint = (hex: string | null, amount = 62): string =>
+  `color-mix(in oklab, ${hex ?? "#3b5f57"} ${amount}%, #0d1d1b)`;
 
 function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
   const [search, setSearch] = useState("");
@@ -138,23 +138,26 @@ function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
         </p>
       ) : (
         <div
-          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
+          className="mt-5 grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6"
         >
           {filtered.map((h) => (
             <Link
               key={h.heroId}
               to={heroPath(h)}
-              className="flex items-center gap-2.5 rounded-xl bg-[var(--surface-2)] px-2.5 py-2 text-[var(--text)] hover:bg-[var(--surface)]"
+              className="group min-w-0 text-[var(--text)]"
             >
-              {h.iconUrl && (
-                <img src={h.iconUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" loading="lazy" />
-              )}
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-extrabold leading-tight">{h.name}</span>
-                <span className="block text-[11px] font-semibold leading-tight text-[var(--dim)]">
-                  {formatPct(h.winRate)} vitórias · {formatPct(h.pickRate)} escolha
-                </span>
+              <span className="flex aspect-[3/4] items-end justify-center overflow-hidden rounded-lg" style={{ background: heroTint(h.colorHex) }}>
+                {(h.cardUrl ?? h.iconUrl) && (
+                  <img
+                    src={h.cardUrl ?? h.iconUrl ?? undefined}
+                    alt=""
+                    loading="lazy"
+                    className="h-[94%] w-full object-cover object-top transition-transform duration-200 group-hover:scale-105"
+                  />
+                )}
               </span>
+              <span className="wide mt-2 block truncate text-sm font-extrabold leading-tight sm:text-base">{h.name}</span>
+              <span className="block text-xs text-[var(--dim)] sm:text-sm">{formatPct(h.winRate)} de vitórias</span>
             </Link>
           ))}
         </div>
@@ -192,62 +195,43 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
   ];
   return (
     <div>
-      <div className="flex items-start gap-4">
-        {hero.cardUrl ? (
-          <img
-            src={hero.cardUrl}
-            alt={`Arte de ${hero.name}`}
-            className="h-24 w-24 shrink-0 rounded-2xl object-cover sm:h-28 sm:w-28"
-          />
-        ) : hero.iconUrl ? (
-          <img
-            src={hero.iconUrl}
-            alt={`Retrato de ${hero.name}`}
-            className="h-24 w-24 shrink-0 rounded-2xl object-cover"
-          />
-        ) : null}
-        <div className="min-w-0">
-          <h3 className="text-2xl font-black leading-tight tracking-tight text-[var(--text)]">
-            {hero.name}
-          </h3>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5">
-            {roleLabel && (
-              <span className="rounded-full bg-[var(--accent)] px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-[var(--on-accent)]">
-                {roleLabel}
-              </span>
+      <div
+        className="halftone-bottom relative -mx-4 -mt-4 flex min-h-[26rem] items-end overflow-hidden px-4 pb-24 pt-8 text-[#f4ebd8] sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
+        style={{ background: heroTint(hero.colorHex, 42) }}
+      >
+        {hero.cardUrl && (
+          <img src={hero.cardUrl} alt="" className="absolute right-2 top-3 h-[62%] w-auto object-contain sm:-bottom-2 sm:right-6 sm:top-auto sm:h-[92%]" />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 sm:hidden"
+          style={{ background: `linear-gradient(to top, ${heroTint(hero.colorHex, 42)} 54%, transparent 78%)` }}
+        />
+        <div className="relative w-full sm:max-w-[60%]">
+          <h2>
+            {hero.nameUrl ? (
+              <img src={hero.nameUrl} alt={hero.name} className="h-16 w-full max-w-md object-contain object-left sm:h-24" />
+            ) : (
+              <span className="text-5xl font-black">{hero.name}</span>
             )}
-            {hero.complexity !== null && (
-              <span
-                className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--text)]"
-                title={`Dificuldade ${hero.complexity} de 4 (${COMPLEXITY_LABELS[hero.complexity] ?? ""})`}
-              >
-                {complexityDots(hero.complexity)} {COMPLEXITY_LABELS[hero.complexity] ?? ""}
-              </span>
-            )}
-            {hero.gunTag && (
-              <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-bold text-[var(--dim)]">
-                {hero.gunTag}
-              </span>
-            )}
+          </h2>
+          <p className="mt-3 text-base font-semibold">
+            {[roleLabel, hero.complexity !== null ? `dificuldade ${(COMPLEXITY_LABELS[hero.complexity] ?? "").toLowerCase()}` : null]
+              .filter(Boolean)
+              .join(", ")}
           </p>
-          {hero.tags.length > 0 && (
-            <p className="mt-1.5 text-xs font-semibold text-[var(--dim)]">
-              {hero.tags.join(" · ")}
-            </p>
-          )}
+          {hero.tags.length > 0 && <p className="mt-0.5 text-sm">{hero.tags.join(", ")}</p>}
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-5 pb-3 sm:grid-cols-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-xl bg-[var(--surface-2)] px-3 py-3 text-center">
-            <p className="text-xl font-bold text-[var(--text)]">{stat.value}</p>
-            <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[var(--dim)]">
-              {stat.label}
-            </p>
+          <div key={stat.label} className="flex min-w-0 flex-col-reverse justify-end">
+            <dt className="text-sm leading-tight text-[var(--dim)]">{stat.label}</dt>
+            <dd className="wide text-base font-extrabold leading-tight text-[var(--text)] sm:text-2xl">{stat.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
       {profileQuery.isPending && !profile ? (
         <p className="mt-3 text-sm text-[var(--dim)]">Buscando perfil do herói…</p>
@@ -258,18 +242,18 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
               {profile.startingStats.map((s) => (
                 <span
                   key={s.label}
-                  className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--text)]"
+                  className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--text)]"
                 >
-                  {s.label}: <span className="font-mono">{formatStatValue(s.value)}</span>
+                  {s.label}: <span className="">{formatStatValue(s.value)}</span>
                 </span>
               ))}
               {profile.levelUp.map((s) => (
                 <span
                   key={s.label}
-                  className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--text)]"
+                  className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--text)]"
                 >
                   {s.label}:{" "}
-                  <span className="font-mono">
+                  <span className="">
                     +{formatStatValue(s.value)}
                   </span>
                 </span>
@@ -287,7 +271,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
                 <span className="text-sm font-extrabold text-[var(--text)]">
                   História do herói
                 </span>
-                <span aria-hidden="true" className="font-mono text-sm font-bold text-[var(--dim)]">
+                <span aria-hidden="true" className="text-sm font-bold text-[var(--dim)]">
                   {loreOpen ? "▾" : "▸"}
                 </span>
               </button>
@@ -314,11 +298,11 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
                         <img
                           src={ability.iconUrl}
                           alt={`Ícone de ${ability.name}`}
-                          className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                          className="h-11 w-11 shrink-0 rounded-lg bg-[#24433e] object-cover p-0.5"
                           loading="lazy"
                         />
                       ) : (
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
                           {i + 1}
                         </span>
                       )}
@@ -326,12 +310,12 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold text-[var(--text)]">
                           {ability.name}
                           {ability.startTrained && (
-                            <span className="rounded-full bg-[var(--green)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--on-status)]">
+                            <span className="rounded-lg bg-[var(--green)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-status)]">
                               inicial
                             </span>
                           )}
                           {i === profile.abilities.length - 1 && (
-                            <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--on-status)]">
+                            <span className="rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-status)]">
                               ultimate
                             </span>
                           )}
@@ -432,7 +416,7 @@ function MatchupRow({
             loading="lazy"
           />
         ) : (
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
             {name.slice(0, 1)}
           </span>
         )}
@@ -584,13 +568,13 @@ function MatchupsSection({
                         loading="lazy"
                       />
                     ) : (
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
                         {item.name.slice(0, 1)}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-[var(--text)]">
-                        <span className="mr-1.5 font-mono text-xs text-[var(--dim)]">
+                        <span className="mr-1.5 text-xs text-[var(--dim)]">
                           #{i + 1}
                         </span>
                         {item.name}
@@ -640,7 +624,7 @@ function MatchupsSection({
                       loading="lazy"
                     />
                   ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
                       {(other?.name ?? "?").slice(0, 1)}
                     </span>
                   )}
@@ -755,7 +739,7 @@ export function HeroesArea({ slug }: { slug: string | undefined }) {
               active: section === id,
             }))}
           />
-          <section key={hero.heroId} className="rounded-3xl bg-[var(--surface)] p-4 sm:p-5">
+          <section key={hero.heroId} className="py-1">
             {section === "builds" ? (
               <MetaSection hero={hero} />
             ) : section === "confrontos" ? (

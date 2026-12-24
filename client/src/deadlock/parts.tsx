@@ -12,11 +12,11 @@ export const shortDate = (unix: number): string =>
 
 export function Panel({ title, note, right, children }: { title: string; note?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-3xl bg-[var(--surface)] p-4 sm:p-5">
+    <section className="min-w-0 pt-3">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-base font-extrabold text-[var(--text)]">{title}</h2>
-          {note && <p className="mt-0.5 text-xs leading-relaxed text-[var(--dim)]">{note}</p>}
+          <h2 className="text-lg font-extrabold leading-tight text-[var(--text)]">{title}</h2>
+          {note && <p className="mt-1 max-w-[70ch] text-sm leading-snug text-[var(--dim)]">{note}</p>}
         </div>
         {right}
       </div>
@@ -31,8 +31,8 @@ export function Message({ children }: { children: ReactNode }) {
 
 export function Tile({ value, label, note }: { value: string; label: string; note?: string }) {
   return (
-    <div className="rounded-2xl bg-[var(--surface)] px-4 py-3">
-      <p className="text-2xl font-bold text-[var(--text)]">{value}</p>
+    <div>
+      <p className="wide text-3xl font-extrabold leading-tight text-[var(--text)]">{value}</p>
       <p className="text-sm font-bold text-[var(--text)]">{label}</p>
       {note && <p className="text-xs text-[var(--dim)]">{note}</p>}
     </div>
@@ -82,14 +82,14 @@ export function MetaFilterBar() {
 
 export function Tabs({ label, items }: { label: string; items: { to: string; text: string; active: boolean }[] }) {
   return (
-    <nav aria-label={label} className="flex gap-1 overflow-x-auto rounded-2xl bg-[var(--surface)] p-1">
+    <nav aria-label={label} className="flex gap-6 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] border-[var(--border)]">
       {items.map((item) => (
         <Link
           key={item.to}
           to={item.to}
           aria-current={item.active ? "page" : undefined}
-          className={`flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-xl px-3 text-sm font-extrabold ${
-            item.active ? "bg-[var(--surface-2)] text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"
+          className={`flex min-h-11 items-center whitespace-nowrap border-b-[3px] text-base font-bold ${
+            item.active ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"
           }`}
         >
           {item.text}

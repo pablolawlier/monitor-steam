@@ -94,7 +94,7 @@ export function CapsuleThumb({ game, className = "h-16 w-11" }: { game: Game; cl
   }
   return (
     <div
-      className={`${className} flex shrink-0 items-center justify-center rounded-lg bg-[var(--surface-2)] font-mono text-lg font-bold text-[var(--dim)]`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-lg bg-[var(--surface-2)] text-lg font-bold text-[var(--dim)]`}
       aria-hidden="true"
     >
       {game.name.slice(0, 1).toUpperCase()}
@@ -184,7 +184,7 @@ export function Toast({ text }: { text: string }) {
       ref={ref}
       popover="manual"
       role="status"
-      className="fixed inset-x-4 bottom-20 top-auto mx-auto my-0 w-auto max-w-md rounded-2xl border-0 bg-[#101c2c] px-4 py-3.5 text-sm font-semibold text-white shadow-2xl sm:bottom-4"
+      className="fixed inset-x-4 bottom-20 top-auto mx-auto my-0 w-auto max-w-md rounded-2xl border-0 bg-[#0d1d1b] px-4 py-3.5 text-sm font-semibold text-white shadow-2xl sm:bottom-4"
     >
       {text}
     </div>

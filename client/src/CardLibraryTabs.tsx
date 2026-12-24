@@ -1,3 +1,4 @@
+import "./cardFonts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getAchievements } from "./api";
@@ -229,7 +230,7 @@ export function CardTab({
 
   if (!profile) return null;
   const chipClass = (active: boolean) =>
-    `rounded-full px-4 py-2.5 text-sm font-bold ${
+    `rounded-lg px-4 py-2.5 text-sm font-bold ${
       active
         ? "bg-[var(--accent)] text-[var(--on-accent)] hover:brightness-110"
         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
@@ -247,7 +248,7 @@ export function CardTab({
             role="img"
             aria-label={`Prévia do card de ${game.name}: ${formatHours(game.playtimeForever)} jogadas por ${profile.personaName}`}
           />
-          <p className="mt-2 text-center font-mono text-xs text-[var(--dim)]">
+          <p className="mt-2 text-center text-xs text-[var(--dim)]">
             {CARD_SIZES[format].w}×{CARD_SIZES[format].h} PNG
           </p>
         </div>
@@ -503,7 +504,7 @@ export function CardTab({
           </div>
 
           {isDeadlock && (
-            <section aria-label="Stats do Deadlock" className="rounded-[20px] bg-[var(--surface)] p-4">
+            <section aria-label="Stats do Deadlock" className="rounded-xl bg-[var(--surface)] p-4">
               <h3 className="mb-3 font-extrabold text-[var(--text)]">Seu Deadlock em números</h3>
               <DeadlockSection
                 stats={deadlock.data}
@@ -583,26 +584,26 @@ export function LibraryTab({
         </label>
       </div>
 
-      <p className="font-mono text-sm text-[var(--dim)]">
+      <p className="text-sm text-[var(--dim)]">
         {games.length} {games.length === 1 ? "jogo" : "jogos"}
         {search.trim() ? ` para “${search.trim()}”` : ""}
       </p>
 
       {games.length === 0 ? (
-        <p className="rounded-[20px] bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
+        <p className="rounded-xl bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
           Nenhum jogo encontrado com esse nome.
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6">
           {games.map((game) => (
             <button
               key={game.appid}
               type="button"
               onClick={() => onOpenGame(game)}
-              className="overflow-hidden rounded-[20px] bg-[var(--surface)] text-left hover:bg-[var(--surface-2)]"
+              className="group min-w-0 text-left"
               aria-label={`Detalhes de ${game.name}, ${formatHours(game.playtimeForever)} jogadas`}
             >
-              <span className="relative block aspect-[2/3] bg-[var(--surface-2)]">
+              <span className="relative block aspect-[2/3] overflow-hidden rounded-lg bg-[var(--surface-2)]">
                 {game.capsuleUrl ? (
                   <img
                     src={game.capsuleUrl}
@@ -611,28 +612,28 @@ export function LibraryTab({
                     loading="lazy"
                   />
                 ) : (
-                  <span className="absolute inset-0 flex items-center justify-center font-mono text-5xl font-bold text-[var(--dim)]">
+                  <span className="absolute inset-0 flex items-center justify-center wide text-5xl font-extrabold text-[var(--dim)]">
                     {game.name.slice(0, 1).toUpperCase()}
                   </span>
                 )}
                 {dashboard.profile?.currentAppid === game.appid && (
-                  <span className="absolute left-2 top-2 rounded-full bg-[#a4d007] px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-[#14240a]">
+                  <span className="absolute left-2 top-2 rounded-lg bg-[#a4d007] px-2.5 py-1 text-[11px] font-bold text-[#14240a]">
                     Jogando
                   </span>
                 )}
                 {game.playtime2weeks > 0 && dashboard.profile?.currentAppid !== game.appid && (
-                  <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2.5 py-1 font-mono text-[11px] font-bold text-[#a4d007]">
+                  <span className="absolute left-2 top-2 rounded-lg bg-black/80 px-2.5 py-1 text-[11px] font-bold text-[#a4d007]">
                     {formatHours(game.playtime2weeks)} · 2 sem
                   </span>
                 )}
               </span>
-              <span className="block px-3 py-3">
+              <span className="block pt-2">
                 <span className="block truncate font-bold text-[var(--text)]">{game.name}</span>
-                <span className="mt-0.5 flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-lg font-bold text-[var(--amber)]">
+                <span className="mt-0.5 block">
+                  <span className="wide block text-base font-extrabold text-[var(--text)] sm:text-lg">
                     {formatHours(game.playtimeForever)}
                   </span>
-                  <span className="truncate text-xs text-[var(--dim)]">
+                  <span className="block truncate text-xs text-[var(--dim)] sm:text-sm">
                     {game.rtimeLastPlayed ? relativeTime(game.rtimeLastPlayed) : "nunca jogado"}
                   </span>
                 </span>
@@ -686,20 +687,20 @@ export function GameDetail({
         )}
         <div className="flex flex-wrap items-center gap-2">
           {playingThis && (
-            <span className="rounded-full bg-[#a4d007] px-3 py-1 font-mono text-xs font-bold uppercase text-[#14240a]">
+            <span className="rounded-lg bg-[#a4d007] px-3 py-1 text-xs font-bold text-[#14240a]">
               Jogando agora
             </span>
           )}
           {game.genres.map((genre) => (
             <span
               key={genre}
-              className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-xs font-bold text-[var(--dim)]"
+              className="rounded-lg bg-[var(--surface-2)] px-3 py-1 text-xs font-bold text-[var(--dim)]"
             >
               {genre}
             </span>
           ))}
           {game.isFree && (
-            <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-xs font-bold text-[var(--dim)]">
+            <span className="rounded-lg bg-[var(--surface-2)] px-3 py-1 text-xs font-bold text-[var(--dim)]">
               Grátis
             </span>
           )}
@@ -715,7 +716,7 @@ export function GameDetail({
             },
           ].map((stat) => (
             <div key={stat.label} className="rounded-xl bg-[var(--surface-2)] px-2 py-3 sm:py-4">
-              <p className="font-mono text-xl font-bold text-[var(--text)] sm:text-2xl">{stat.value}</p>
+              <p className="wide text-xl font-extrabold text-[var(--text)] sm:text-2xl">{stat.value}</p>
               <p className="mt-0.5 text-xs font-semibold text-[var(--dim)]">{stat.label}</p>
             </div>
           ))}
@@ -735,12 +736,12 @@ export function GameDetail({
           {game.metacritic !== null && (
             <div className="flex justify-between gap-4">
               <dt className="text-[var(--dim)]">Metacritic</dt>
-              <dd className="font-mono font-bold text-[var(--text)]">{game.metacritic}</dd>
+              <dd className="font-bold text-[var(--text)]">{game.metacritic}</dd>
             </div>
           )}
           <div className="flex justify-between gap-4">
             <dt className="text-[var(--dim)]">Tempo exato</dt>
-            <dd className="font-mono font-semibold text-[var(--text)]">
+            <dd className="font-semibold text-[var(--text)]">
               {formatHoursLong(game.playtimeForever)}
             </dd>
           </div>
@@ -789,7 +790,7 @@ export function GameDetail({
                     style={{ width: `${Math.round(((unlocked ?? 0) / total) * 100)}%` }}
                   />
                 </div>
-                <span className="font-mono text-sm font-bold text-[var(--text)]">
+                <span className="text-sm font-bold text-[var(--text)]">
                   {unlocked ?? 0}/{total} · {Math.round(((unlocked ?? 0) / total) * 100)}%
                 </span>
               </div>

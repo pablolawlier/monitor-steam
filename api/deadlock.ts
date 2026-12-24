@@ -105,7 +105,7 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
   },
   "hero-roster": async (p) => {
     const w = await p.window();
-    return cachedOp(`hero-roster:${w.key}`, 24 * HOUR, () => handleHeroRoster(w), isAvailable);
+    return cachedOp(`hero-roster2:${w.key}`, 24 * HOUR, () => handleHeroRoster(w), isAvailable);
   },
   "hero-meta": async (p) => {
     const hero = p.hero();

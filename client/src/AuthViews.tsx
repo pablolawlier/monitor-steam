@@ -22,7 +22,8 @@ import {
   type AdminUserRow,
   type PublicUser,
 } from "./auth";
-import { Icon, ICONS, SteamMark } from "./ui";
+import { Icon, ICONS } from "./ui";
+import posterUrl from "./assets/deadlock-poster.jpg";
 
 const inputClass =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
@@ -47,27 +48,14 @@ function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[var(--bg)]">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <SteamMark className="absolute -right-24 -top-24 h-[420px] w-[420px] text-[var(--text)] opacity-[0.05]" />
-        <SteamMark className="absolute -bottom-32 -left-32 h-[480px] w-[480px] text-[var(--text)] opacity-[0.04]" />
-      </div>
-      <main className="relative mx-auto w-full max-w-xl px-4 pb-10 pt-10 sm:px-6">
-        <div className="flex items-center gap-3">
-          <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
-            aria-hidden="true"
-          >
-            <SteamMark className="h-5 w-5" />
-          </span>
-          <p className="shrink-0 font-mono text-sm font-black uppercase tracking-[0.2em] text-[var(--accent)]">
-            Monitor Steam
-          </p>
-        </div>
-        <h1 className="mt-8 text-2xl font-black leading-tight text-[var(--text)]">{title}</h1>
-        <p className="mt-2 text-[var(--dim)]">{subtitle}</p>
-        <div className="mt-5 rounded-3xl bg-[var(--surface)] p-5">{children}</div>
+    <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,30rem)_1fr]">
+      <main className="mx-auto w-full max-w-lg px-6 py-10 lg:px-10 lg:py-14">
+        <p className="wide text-2xl font-black leading-[0.95] text-[var(--text)]">Monitor<br />Steam</p>
+        <h1 className="mt-12 text-3xl font-black leading-tight text-[var(--text)]">{title}</h1>
+        <p className="mt-3 text-[var(--dim)]">{subtitle}</p>
+        <div className="mt-8">{children}</div>
       </main>
+      <div aria-hidden="true" className="halftone-left hidden bg-cover bg-center lg:block" style={{ backgroundImage: `url(${posterUrl})` }} />
     </div>
   );
 }
@@ -137,7 +125,7 @@ export function LoginScreen({
   return (
     <AuthShell
       title="Entrar no Monitor Steam"
-      subtitle="Só quem tem conta aprovada pelo administrador entra — o app não fica aberto para quem achar o link por acaso."
+      subtitle="O acesso é só para contas aprovadas pelo administrador."
     >
       <form onSubmit={submit} className="space-y-4">
         <div>
@@ -390,7 +378,7 @@ export function RegisterScreen({
             value={steamInput}
             onChange={(e) => setSteamInput(e.target.value)}
             placeholder="7656119… ou link do perfil"
-            className={`${inputClass} font-mono`}
+            className={`${inputClass}`}
           />
           <p className="mt-1.5 text-sm text-[var(--dim)]">
             Aceita o SteamID64 (17 dígitos) ou o link
@@ -602,7 +590,7 @@ export function AdminPanel({
             </p>
           </div>
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${
+            className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
               u.status === "pending"
                 ? "bg-[var(--amber)]/10 text-[var(--amber)]"
                 : u.status === "approved"
@@ -632,7 +620,7 @@ export function AdminPanel({
                   >
                     {p.name}
                   </a>{" "}
-                  <span className="font-mono text-xs text-[var(--dim)]">{p.steamId}</span>
+                  <span className="text-xs text-[var(--dim)]">{p.steamId}</span>
                 </li>
               ))}
             </ul>
@@ -644,7 +632,7 @@ export function AdminPanel({
                 href={`https://steamcommunity.com/profiles/${u.steamId}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono font-bold text-[var(--accent)] underline"
+                className="font-bold text-[var(--accent)] underline"
               >
                 {u.steamId}
               </a>
@@ -713,7 +701,7 @@ export function AdminPanel({
         {resetLink?.userId === u.id && (
           <label className="mt-3 block text-sm font-bold text-[var(--text)]">
             Copia e manda só para {u.name}. Vale 1 hora, uma vez.
-            <input readOnly value={resetLink.url} onFocus={(e) => e.target.select()} className={`${inputClass} mt-1.5 font-mono font-normal`} />
+            <input readOnly value={resetLink.url} onFocus={(e) => e.target.select()} className={`${inputClass} mt-1.5 font-normal`} />
           </label>
         )}
       </li>

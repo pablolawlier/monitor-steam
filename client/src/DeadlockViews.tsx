@@ -1,3 +1,4 @@
+import "./cardFonts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useBuildDetail } from "./deadlock/queries";
@@ -168,7 +169,7 @@ function MatchDetailCard({
             loading="lazy"
           />
         ) : (
-          <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
             {heroName.slice(0, 1)}
           </span>
         )}
@@ -176,7 +177,7 @@ function MatchDetailCard({
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold text-[var(--text)]">
             {heroName}
             {isBest && (
-              <span className="rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+              <span className="rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
                 melhor partida
               </span>
             )}
@@ -187,7 +188,7 @@ function MatchDetailCard({
         </div>
         {match.won !== null && (
           <span
-            className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] font-bold uppercase ${
+            className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
               match.won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
             }`}
           >
@@ -196,19 +197,19 @@ function MatchDetailCard({
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="font-mono text-2xl font-bold text-[var(--text)]">
+        <p className="wide text-2xl font-extrabold text-[var(--text)]">
           {match.kills}/{match.deaths}/{match.assists}
         </p>
         <p className="text-xs font-semibold text-[var(--dim)]">
           abates/mortes/assistências · KDA{" "}
-          <span className="font-mono font-bold text-[var(--text)]">{formatKda(match.kda)}</span>
+          <span className="font-bold text-[var(--text)]">{formatKda(match.kda)}</span>
         </p>
       </div>
       {cells.length > 0 && (
         <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
           {cells.map((cell) => (
             <div key={cell.label} className="rounded-lg bg-[var(--surface)] px-1.5 py-2">
-              <dd className="font-mono text-base font-bold text-[var(--text)]">{cell.value}</dd>
+              <dd className="text-base font-bold text-[var(--text)]">{cell.value}</dd>
               <dt className="mt-0.5 text-[11px] font-semibold leading-tight text-[var(--dim)]">
                 {cell.label}
               </dt>
@@ -217,14 +218,14 @@ function MatchDetailCard({
         </dl>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <p className="mr-auto font-mono text-[11px] text-[var(--dim)]">
+        <p className="mr-auto text-[11px] text-[var(--dim)]">
           Partida {match.matchId}
         </p>
         {onShowBest && (
           <button
             type="button"
             onClick={onShowBest}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90"
+            className="flex items-center gap-1.5 rounded-lg bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90"
           >
             <Icon path={ICONS.trophy} className="h-4 w-4 text-[var(--amber)]" />
             Melhor partida
@@ -233,7 +234,7 @@ function MatchDetailCard({
         <button
           type="button"
           onClick={onAnimatedCard}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
+          className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
         >
           <Icon path={ICONS.film} className="h-4 w-4" />
           Card animado
@@ -402,7 +403,7 @@ function GeneratedFileActions({
         {generated.kindLabel === "vídeo" ? "Vídeo pronto" : "Arquivo pronto"}
       </p>
       <p className="mt-1 text-sm text-[var(--dim)]">{generated.detail}</p>
-      <p className="mt-1 break-all font-mono text-xs text-[var(--dim)]">
+      <p className="mt-1 break-all text-xs text-[var(--dim)]">
         {generated.name} · {formatFileSize(generated.blob.size)}
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -771,7 +772,7 @@ function AnimatedMatchCardModal({
   }
 
   const chipClass = (active: boolean) =>
-    `rounded-full px-4 py-2.5 text-sm font-bold transition-colors ${
+    `rounded-lg px-4 py-2.5 text-sm font-bold transition-colors ${
       active
         ? "bg-[var(--accent)] text-[var(--on-accent)]"
         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
@@ -868,7 +869,7 @@ function AnimatedMatchCardModal({
               type="button"
               onClick={() => void restartPlayback()}
               disabled={phase === "preparing" || busy !== null}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               <Icon path={phase === "playing" ? ICONS.refresh : ICONS.play} className="h-4 w-4" />
               {phase === "preparing"
@@ -885,7 +886,7 @@ function AnimatedMatchCardModal({
               type="button"
               onClick={() => setLineVariant((v) => (v + 1) % 10)}
               disabled={soundsQuery.isPending || busy !== null}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--text)] transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               <Icon path={ICONS.refresh} className="h-4 w-4" />
               Trocar fala do herói
@@ -1021,7 +1022,7 @@ export function BuildDetailPanel({
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--dim)]">
             <span>
               ID da build{" "}
-              <span className="font-mono text-sm font-bold text-[var(--text)]">
+              <span className="text-sm font-bold text-[var(--text)]">
                 {buildId}
               </span>
             </span>
@@ -1088,13 +1089,13 @@ export function BuildDetailPanel({
                             loading="lazy"
                           />
                         ) : (
-                          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--surface)] font-mono text-[10px] font-bold text-[var(--dim)]">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--surface)] text-[10px] font-bold text-[var(--dim)]">
                             {item.name.slice(0, 1)}
                           </span>
                         )}
                         <span
                           aria-hidden="true"
-                          className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 font-mono text-[9px] font-bold text-white"
+                          className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[9px] font-bold text-white"
                         >
                           {i + 1}
                         </span>
@@ -1103,7 +1104,7 @@ export function BuildDetailPanel({
                         {item.name}
                       </span>
                       {item.tier ? (
-                        <span className="font-mono text-[10px] font-bold text-[var(--dim)]">
+                        <span className="text-[10px] font-bold text-[var(--dim)]">
                           T{item.tier}
                         </span>
                       ) : null}
@@ -1116,7 +1117,7 @@ export function BuildDetailPanel({
           <p className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs leading-relaxed text-[var(--dim)]">
             <span className="font-bold text-[var(--text)]">No jogo: </span>
             abra o navegador de builds do herói e pesquise pelo ID{" "}
-            <span className="font-mono font-bold text-[var(--text)]">{buildId}</span> —
+            <span className="font-bold text-[var(--text)]">{buildId}</span> —
             é assim que você acha a build e favorita ela lá dentro. O app não consegue
             favoritar dentro do jogo, por isso o ID está aqui pra copiar.
           </p>
@@ -1219,7 +1220,7 @@ function MatchExplorer({
                 />
               ) : (
                 <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-lg font-mono font-bold ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg font-bold ${
                     active ? "bg-black/20" : "bg-[var(--surface)] text-[var(--dim)]"
                   }`}
                 >
@@ -1229,7 +1230,7 @@ function MatchExplorer({
               <span>
                 <span className="block whitespace-nowrap text-sm font-extrabold leading-tight">
                   {i < 3 && (
-                    <span className="mr-1 font-mono text-[11px] opacity-75">#{i + 1}</span>
+                    <span className="mr-1 text-[11px] opacity-75">#{i + 1}</span>
                   )}
                   {h.name}
                 </span>
@@ -1335,20 +1336,20 @@ function MatchExplorer({
                         –
                       </span>
                     )}
-                    <span className="shrink-0 font-mono text-xs font-semibold text-[var(--dim)]">
+                    <span className="shrink-0 text-xs font-semibold text-[var(--dim)]">
                       {date ?? "sem data"}
                     </span>
-                    <span className="shrink-0 font-mono text-base font-bold text-[var(--text)]">
+                    <span className="shrink-0 text-base font-bold text-[var(--text)]">
                       {match.kills}/{match.deaths}/{match.assists}
                     </span>
                     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs font-semibold text-[var(--dim)]">
                       {match.netWorth !== null && (
-                        <span className="hidden font-mono min-[420px]:inline">
+                        <span className="hidden min-[420px]:inline">
                           {formatCount(match.netWorth)} almas
                         </span>
                       )}
                       {matchIsBest && (
-                        <span className="flex items-center gap-1 font-mono text-[11px] font-bold uppercase text-[var(--amber)]">
+                        <span className="flex items-center gap-1 text-[11px] font-bold text-[var(--amber)]">
                           <Icon path={ICONS.trophy} className="h-4 w-4" />
                           melhor
                         </span>
@@ -1396,7 +1397,7 @@ function DeadlockConnectTutorial({
         <span className="text-sm font-extrabold text-[var(--text)]">
           Como conectar na API comunitária
         </span>
-        <span aria-hidden="true" className="font-mono text-sm font-bold text-[var(--dim)]">
+        <span aria-hidden="true" className="text-sm font-bold text-[var(--dim)]">
           {open ? "▾" : "▸"}
         </span>
       </button>
@@ -1499,7 +1500,7 @@ export function DeadlockSection({
             {/* Percentuais em fonte proporcional (Archivo): em mono, a
                 vírgula decimal rende "49, 5%" com espaço largo. */}
             <p
-              className={`${stat.pct ? "" : "font-mono "}text-xl font-bold text-[var(--text)]`}
+              className={`${stat.pct ? "" : " "}text-xl font-bold text-[var(--text)]`}
             >
               {stat.value}
             </p>
@@ -1507,7 +1508,7 @@ export function DeadlockSection({
           </div>
         ))}
       </div>
-      <p className="font-mono text-sm text-[var(--dim)]">
+      <p className="text-sm text-[var(--dim)]">
         {stats.wins} vitórias · {stats.kills} abates · {stats.deaths} mortes · {stats.assists}{" "}
         assistências
       </p>
@@ -1597,7 +1598,7 @@ export function DeadlockSection({
                     loading="lazy"
                   />
                 ) : (
-                  <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--surface-2)] font-mono font-bold text-[var(--dim)]">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--surface-2)] font-bold text-[var(--dim)]">
                     {hero.name.slice(0, 1)}
                   </span>
                 )}
@@ -1605,7 +1606,7 @@ export function DeadlockSection({
                   <span className="block truncate text-sm font-bold text-[var(--text)]">
                     {hero.name}
                     {i === 0 && (
-                      <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+                      <span className="ml-2 rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
                         favorito
                       </span>
                     )}
@@ -1615,7 +1616,7 @@ export function DeadlockSection({
                     {formatKda(hero.kda)}
                   </span>
                 </span>
-                <span className="shrink-0 font-mono text-sm font-bold text-[var(--text)]">
+                <span className="shrink-0 text-sm font-bold text-[var(--text)]">
                   {hero.matches}
                 </span>
               </li>
@@ -1641,13 +1642,13 @@ export function DeadlockSection({
                     loading="lazy"
                   />
                 ) : (
-                  <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--surface-2)] font-mono font-bold text-[var(--dim)]">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--surface-2)] font-bold text-[var(--dim)]">
                     {item.name.slice(0, 1)}
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-[var(--text)]">
-                    <span className="mr-1.5 font-mono text-xs text-[var(--dim)]">#{i + 1}</span>
+                    <span className="mr-1.5 text-xs text-[var(--dim)]">#{i + 1}</span>
                     {item.name}
                   </span>
                   <span className="block text-xs text-[var(--dim)]">
@@ -1661,7 +1662,7 @@ export function DeadlockSection({
                     {item.tier ? ` · tier ${item.tier}` : ""}
                   </span>
                 </span>
-                <span className="shrink-0 font-mono text-sm font-bold text-[var(--text)]">
+                <span className="shrink-0 text-sm font-bold text-[var(--text)]">
                   {item.matches}/{stats.itemsMatchesCovered}
                 </span>
               </li>

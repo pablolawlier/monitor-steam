@@ -12,7 +12,7 @@ import {
   type Dashboard,
   type Game,
 } from "./format";
-import { CapsuleThumb, Icon, ICONS, SectionTitle } from "./ui";
+import { CapsuleThumb, SectionTitle } from "./ui";
 
 export function MonitorTab({
   dashboard,
@@ -35,9 +35,9 @@ export function MonitorTab({
         .sort((a, b) => b.playtime2weeks - a.playtime2weeks),
     [games],
   );
+  const strip = recent.slice(0, 7);
   const top = games.slice(0, 5);
   const maxTop = top[0]?.playtimeForever ?? 1;
-  const maxRecent = recent[0]?.playtime2weeks ?? 1;
 
   const snapshots = dashboard.snapshots;
   const latestSnap = snapshots[snapshots.length - 1];
@@ -75,74 +75,41 @@ export function MonitorTab({
     <div className="space-y-8">
       {/* Hero: current / most recent game */}
       {hero && (
-        <section className="relative overflow-hidden rounded-3xl bg-[#0b1220] text-white">
-          {hero.heroUrl || hero.capsuleUrl ? (
+        <section className="halftone-bottom relative -mx-4 overflow-hidden bg-[#0d1d1b] text-white sm:mx-0">
+          {(hero.heroUrl || hero.capsuleUrl) && (
             <img
               src={hero.heroUrl ?? hero.capsuleUrl ?? undefined}
-              alt={`Arte de ${hero.name}`}
+              alt=""
               className="absolute inset-0 h-full w-full object-cover"
             />
-          ) : null}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b1220] via-[#0b1220]/55 to-transparent" />
-          <div className="relative flex min-h-[340px] flex-col justify-end px-5 pb-5 pt-24 sm:min-h-[400px] sm:px-7 sm:pb-7">
-            <span
-              className={`mb-3 inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-wider ${
-                playing ? "bg-[#a4d007] text-[#14240a]" : "bg-white/15 text-white backdrop-blur"
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${playing ? "bg-[#14240a]" : "bg-white/70"}`} />
-              {playing
-                ? "Jogando agora"
-                : hero.rtimeLastPlayed
-                  ? `Última sessão ${relativeTime(hero.rtimeLastPlayed)}`
-                  : "Em destaque"}
-            </span>
-            <h2 className="text-4xl font-black leading-none tracking-tight sm:text-5xl">
+          )}
+          <div className="absolute inset-0 bg-[#0d1d1b]/70 sm:bg-transparent sm:bg-linear-to-r sm:from-[#0d1d1b]/85 sm:via-[#0d1d1b]/70 sm:via-60% sm:to-transparent" />
+          <div className="relative flex min-h-[400px] flex-col justify-end px-4 pb-32 pt-20 sm:min-h-[460px] sm:px-8">
+            <p className="text-lg font-semibold">
+              {playing ? "Jogando agora" : hero.rtimeLastPlayed ? `Última sessão ${relativeTime(hero.rtimeLastPlayed)}` : "Em destaque"}
+            </p>
+            <h2 className="mt-1 break-words text-4xl font-black leading-[0.95] sm:text-7xl">
               {playing && !heroIsCurrent ? profile.currentGameName : hero.name}
             </h2>
-            <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
-              <div>
-                <p className="font-mono text-4xl font-bold text-[#e8b34b]">
-                  {formatHours(hero.playtimeForever)}
-                </p>
-                <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                  horas no total
-                </p>
-              </div>
-              {hero.playtime2weeks > 0 && (
-                <div>
-                  <p className="font-mono text-2xl font-bold text-white">
-                    {formatHours(hero.playtime2weeks)}
-                  </p>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                    últimas 2 semanas
-                  </p>
-                </div>
-              )}
+            <p className="mt-4 text-lg">
+              <strong className="wide text-2xl font-extrabold text-[#f4ab3f]">{formatHours(hero.playtimeForever)}</strong> no total
+              {hero.playtime2weeks > 0 && <>, {formatHours(hero.playtime2weeks)} nas últimas 2 semanas</>}
               {hero.achievementsTotal !== null && hero.achievementsTotal > 0 && (
-                <div>
-                  <p className="font-mono text-2xl font-bold text-white">
-                    {hero.achievementsUnlocked ?? 0}/{hero.achievementsTotal}
-                  </p>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#b8c8dc]">
-                    conquistas
-                  </p>
-                </div>
+                <>, {hero.achievementsUnlocked ?? 0} de {hero.achievementsTotal} conquistas</>
               )}
-            </div>
+            </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onGenerateCard(hero)}
-                className="flex items-center gap-2 rounded-full bg-[#66c0f4] px-5 py-3 text-sm font-extrabold text-[#08131f] transition-opacity hover:opacity-90"
+                className="h-12 rounded-xl bg-[#f4ab3f] px-5 text-base font-bold text-[#201402] hover:bg-[#ffc066]"
               >
-                <Icon path={ICONS.card} className="h-4.5 w-4.5" />
                 Gerar card deste jogo
               </button>
               <button
                 type="button"
                 onClick={() => onOpenGame(hero)}
-                className="rounded-full bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/25"
+                className="h-12 rounded-xl bg-[#f4ebd8] px-5 text-base font-bold text-[#132825] hover:bg-white"
               >
                 Detalhes
               </button>
@@ -151,121 +118,85 @@ export function MonitorTab({
         </section>
       )}
 
-      {/* Stats */}
-      <section aria-label="Resumo do perfil">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            { value: formatHours(totalMinutes), label: "horas jogadas", sub: formatHoursLong(totalMinutes) },
-            { value: String(games.length), label: "jogos na biblioteca", sub: `${games.filter((g) => g.playtimeForever > 0).length} já jogados` },
-            { value: formatHours(minutes2weeks), label: "últimas 2 semanas", sub: `${recent.length} ${recent.length === 1 ? "jogo" : "jogos"} no período` },
-          ].map((stat, i) => (
-            <div
-              key={stat.label}
-              className={`rounded-[20px] bg-[var(--surface)] px-4 py-4 ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`}
-            >
-              <p className="font-mono text-3xl font-bold text-[var(--text)]">{stat.value}</p>
-              <p className="mt-1 text-sm font-bold text-[var(--text)]">{stat.label}</p>
-              <p className="text-sm text-[var(--dim)]">{stat.sub}</p>
-            </div>
-          ))}
-        </div>
-        {deltaMinutes !== null && deltaMinutes > 0 && (
-          <p className="mt-3 font-mono text-sm font-semibold text-[var(--green)]">
-            +{formatHours(deltaMinutes)} desde o último registro diário
-          </p>
+      {/* Last two weeks: each cover is as wide as its share of the hours */}
+      {strip.length > 0 && (
+        <section>
+          <SectionTitle>{formatHours(minutes2weeks)} nas últimas 2 semanas</SectionTitle>
+          <p className="-mt-2 mb-3 text-sm text-[var(--dim)]">Quanto mais larga a capa, mais horas no jogo.</p>
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <ul className="flex min-w-[660px] gap-1.5 pb-1">
+            {strip.map((game) => (
+              <li key={game.appid} className="min-w-20 basis-0" style={{ flexGrow: game.playtime2weeks }}>
+                <button
+                  type="button"
+                  onClick={() => onOpenGame(game)}
+                  title={game.name}
+                  aria-label={`Detalhes de ${game.name}, ${formatHours(game.playtime2weeks)} em 2 semanas`}
+                  className="group block w-full text-left"
+                >
+                  <span className="block h-48 overflow-hidden rounded-lg bg-[var(--surface-2)] sm:h-60">
+                    {(game.heroUrl ?? game.capsuleUrl) && (
+                      <img
+                        src={(game.playtime2weeks / minutes2weeks > 0.4 ? game.heroUrl : game.capsuleUrl) ?? game.capsuleUrl ?? undefined}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                    )}
+                  </span>
+                  <span className="wide mt-2 block text-lg font-extrabold leading-tight text-[var(--text)]">{formatHours(game.playtime2weeks)}</span>
+                  <span className="block truncate text-sm text-[var(--dim)]">{game.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          </div>
+          {recent.length > strip.length && (
+            <p className="mt-2 text-sm text-[var(--dim)]">
+              e mais {recent.length - strip.length} {recent.length - strip.length === 1 ? "jogo" : "jogos"}
+            </p>
+          )}
+        </section>
+      )}
+
+      <div className="grid gap-x-12 gap-y-10 xl:grid-cols-2">
+        {top.length > 0 && (
+          <section className="min-w-0">
+            <SectionTitle>Mais jogados</SectionTitle>
+            <ol>
+              {top.map((game) => (
+                <li key={game.appid}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGame(game)}
+                    aria-label={`Detalhes de ${game.name}`}
+                    className="flex w-full items-center gap-3 py-2 text-left hover:bg-[var(--surface)]"
+                  >
+                    <CapsuleThumb game={game} className="h-16 w-11" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-base font-bold text-[var(--text)]">{game.name}</span>
+                        <span className="wide text-lg font-extrabold text-[var(--text)]">{formatHours(game.playtimeForever)}</span>
+                      </span>
+                      <span aria-hidden="true" className="mt-1.5 block h-2 bg-[var(--surface-2)]">
+                        <span className="block h-full bg-[var(--accent)]" style={{ width: `${Math.max(2, (game.playtimeForever / maxTop) * 100)}%` }} />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 text-sm text-[var(--dim)]">
+              {formatHoursLong(totalMinutes)} somando {games.length} {games.length === 1 ? "jogo" : "jogos"};{" "}
+              {games.filter((g) => g.playtimeForever > 0).length} já jogados.
+              {deltaMinutes !== null && deltaMinutes > 0 && deltaMinutes <= 1440 ? ` Mais ${formatHours(deltaMinutes)} desde o último registro.` : ""}
+            </p>
+          </section>
         )}
-      </section>
-
-      {/* Recent */}
-      {recent.length > 0 && (
-        <section>
-          <SectionTitle
-            right={
-              <span className="font-mono text-sm font-semibold text-[var(--dim)]">
-                {formatHours(minutes2weeks)} no total
-              </span>
-            }
-          >
-            Jogados nas últimas 2 semanas
-          </SectionTitle>
-          <div className="overflow-hidden rounded-[20px] bg-[var(--surface)]">
-            {recent.map((game, i) => (
-              <button
-                key={game.appid}
-                type="button"
-                onClick={() => onOpenGame(game)}
-                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)] ${
-                  i > 0 ? "border-t border-[var(--border)]" : ""
-                }`}
-                aria-label={`Detalhes de ${game.name}`}
-              >
-                <CapsuleThumb game={game} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-[var(--text)]">{game.name}</span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                    <span
-                      className="block h-full rounded-full bg-[var(--green)]"
-                      style={{ width: `${Math.max(4, (game.playtime2weeks / maxRecent) * 100)}%` }}
-                    />
-                  </span>
-                  <span className="mt-1 block text-sm text-[var(--dim)]">
-                    {formatHours(game.playtimeForever)} no total
-                    {game.rtimeLastPlayed ? ` · última vez ${relativeTime(game.rtimeLastPlayed)}` : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block font-mono text-xl font-bold text-[var(--text)]">
-                    {formatHours(game.playtime2weeks)}
-                  </span>
-                  <span className="block font-mono text-[11px] uppercase tracking-wide text-[var(--dim)]">
-                    2 semanas
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Top games */}
-      {top.length > 0 && (
-        <section>
-          <SectionTitle>Mais jogados de todos os tempos</SectionTitle>
-          <div className="space-y-2">
-            {top.map((game, i) => (
-              <button
-                key={game.appid}
-                type="button"
-                onClick={() => onOpenGame(game)}
-                className="flex w-full items-center gap-3 rounded-[20px] bg-[var(--surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]"
-                aria-label={`Detalhes de ${game.name}`}
-              >
-                <span className="w-7 shrink-0 text-center font-mono text-xl font-bold text-[var(--dim)]">
-                  {i + 1}
-                </span>
-                <CapsuleThumb game={game} className="h-14 w-10" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-[var(--text)]">{game.name}</span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                    <span
-                      className="block h-full rounded-full bg-[var(--amber)]"
-                      style={{ width: `${Math.max(3, (game.playtimeForever / maxTop) * 100)}%` }}
-                    />
-                  </span>
-                </span>
-                <span className="shrink-0 font-mono text-xl font-bold text-[var(--text)]">
-                  {formatHours(game.playtimeForever)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* History */}
-      <section>
+      <section className="min-w-0">
         <SectionTitle>Horas por dia</SectionTitle>
-        <div className="rounded-[20px] bg-[var(--surface)] px-4 py-4">
+        <div>
           {daily.some((d) => d.minutes !== null) ? (
             <BarChart
               title="Horas jogadas por dia"
@@ -287,6 +218,7 @@ export function MonitorTab({
           </p>
         </div>
       </section>
+      </div>
     </div>
   );
 }
