@@ -563,11 +563,10 @@ Semântica (copiada do original — não reinterpretar):
   (mais recentes primeiro), teto de 200 por herói / 1500 no total.
   `won: null` quando o vencedor é desconhecido; `startTime` é a string
   crua da API (`"2026-10-20 23:46:10"`).
-- `heroItems`: contagem de itens de loja por herói (top 12 por herói,
-  só `itemId` + `matches`), da mesma caminhada do histórico — usada
+- `heroItems`: contagem de itens de loja por herói (todos,
+  `itemId` + `matches`, mais o total de partidas do herói na caminhada), da mesma caminhada do histórico — usada
   pelo cliente para mostrar o % de escolha do próprio jogador nos itens
-  do meta de cada herói. Habilidades não são filtradas aqui (nunca
-  batem com um id de item do meta, então o cliente as ignora).
+  do meta de cada herói. Habilidades ficam de fora.
 - Paginação: o endpoint de metadados não tem offset; histórias acima de
   1000 partidas são percorridas com cursor inclusivo `max_match_id`
   (último id − 1). Se a paginação falhar, `items`/`patrons`/`recentForm`/
@@ -576,9 +575,15 @@ Semântica (copiada do original — não reinterpretar):
 - Sem partidas registradas: `available: false`, `error` com a mensagem
   original (`"A API comunitária do Deadlock ainda não tem partidas registradas pra esse perfil."`),
   demais campos zerados e `updatedAt: null` — HTTP 200.
-- Cache: sem cache em servidor; a resposta de sucesso carrega
-  `Cache-Control: s-maxage=21600, stale-while-revalidate=3600` (6h, como
-  o cache original) para o edge da Vercel reutilizar por URL.
+- `partial: true`: os totais carregaram, mas o histórico não. Os campos
+  do histórico vêm vazios e `error` explica.
+- Só modo normal (`game_mode=normal`), nos totais e no histórico.
+- Cache (todas as ops de `/api/deadlock`): Redis, em
+  `server/responseCache.ts`, lido só depois do login — 6h em `stats`, 24h
+  nas demais. Só resposta completa é gravada; se a atualização falhar, a
+  última cópia completa (até 7 dias) é servida com `error` preenchido. O
+  HTTP é sempre `private, no-store`: a CDN da Vercel ignora o cookie, então
+  `s-maxage` aqui entregaria os dados a quem não fez login.
 
 ### `op=hero-meta` — builds e itens do meta por herói
 
@@ -643,8 +648,7 @@ Semântica:
   `kills`/`deaths`/`assists` = totais da ordem.
 - `windowStart` = `"2026-11-05T20:00:00.000Z"` (início da Season 2).
 - Sem dados do meta para o herói: `available: false` + `error`, HTTP 200.
-- Cache: resposta de sucesso carrega `Cache-Control: s-maxage=86400,
-  stale-while-revalidate=3600` (24h — analytics atualizam diariamente);
+- Cache: Redis, 24h (analytics atualizam diariamente; ver `op=stats`);
   o cliente ainda guarda por herói em localStorage
   (`monitor-steam:hero-meta:<heroId>`).
 
@@ -690,8 +694,7 @@ Semântica:
 - `kind` é `"upgrade"` para itens de loja; qualquer outro valor é uma
   habilidade do herói. Itens sem asset resolvido são omitidos.
 - Build apagada ou sem itens: `available: false` + `error`, HTTP 200.
-- Cache: `Cache-Control: s-maxage=86400, stale-while-revalidate=3600`
-  (24h — builds mudam raramente); o cliente guarda por herói+build em
+- Cache: Redis, 24h (ver `op=stats`; builds mudam raramente); o cliente guarda por herói+build em
   localStorage (`monitor-steam:build-detail:<heroId>:<buildId>`).
 - Não há API para favoritar uma build dentro do Deadlock: o cliente
   mostra o ID com botão de copiar e a instrução de pesquisar o ID no
@@ -701,7 +704,7 @@ Semântica:
 
 Os seis ops da aba "Deadlock" (entregue em 22/12/2026). Todos usam a
 janela da Season 2 (`min_unix_timestamp=1793908800`, 05/11/2026) e
-nenhum precisa de chave da Steam. Cache: `s-maxage=86400` no edge;
+nenhum precisa de chave da Steam. Cache: Redis, 24h (ver `op=stats`);
 o cliente guarda por herói (roster global) em localStorage
 (`monitor-steam:hero-roster`, `monitor-steam:hero-profile:<heroId>`,
 `monitor-steam:hero-counters:<heroId>`,
@@ -826,7 +829,7 @@ Semântica:
   (o card toca em silêncio). Se o `codename` for inválido:
   `error: "Não achei as falas desse herói na API comunitária."`,
   `themeUrl` continua preenchido.
-- Cache: `Cache-Control: s-maxage=86400, stale-while-revalidate=3600`.
+- Cache: Redis, 24h (ver `op=stats`), só com as duas falas encontradas.
 
 ---
 
@@ -936,7 +939,7 @@ mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
 | Arte de herói/item Deadlock em blobs | URLs diretas (`iconUrl`/`cardUrl`) |
 | Sons baixados para blobs | URLs diretas do CDN de sons (`heroLineUrl`/`patronLineUrl`/`themeUrl` + aliases `heroUrl`/`patronUrl`) |
 | `snapshots` do banco (180 dias) | `snapshots: []` + `daily: []`; cliente acumula em `localStorage` |
-| Cache Deadlock 6h no banco | `Cache-Control: s-maxage=21600` no edge |
+| Cache Deadlock 6h no banco | Redis, 6h, lido depois do login |
 | Cache dashboard 10 min + refresh diário | sem cache — cada chamada lê ao vivo |
 | `saveSettings` / `removeSettings` (persistiam chave) | **não existem** — a chave vive no `localStorage` do cliente e vai por chamada |
 | `getDashboard` devolvia dados em cache + status de refresh | devolve dados frescos + `status` "fresco" (mesmo shape) |

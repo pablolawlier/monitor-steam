@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import handler from "../api/deadlock.js";
+import { createSession, userKey } from "../api/authlib.js";
+
+// Real handler, with a fake Upstash and a fake community API behind fetch.
+const ACCOUNT = 1000;
+const STATS = { op: "stats", accountId: String(ACCOUNT) };
+let redis: Map<string, string>;
+let upstreamCalls: string[];
+/** Path prefixes that answer 500. */
+let broken: string[];
+let cookie: string;
+
+const ok = (body: unknown) => new Response(JSON.stringify(body));
+
+function match(id: number, won: boolean) {
+  return {
+    match_id: id,
+    winning_team: won ? "Team0" : "Team1",
+    players: [
+      {
+        account_id: ACCOUNT,
+        hero_id: 1,
+        team: "Team0",
+        kills: 5,
+        deaths: 1,
+        assists: 2,
+        items: [
+          { item_id: 900, game_time_s: 1 }, // ability
+          { item_id: 10, game_time_s: 60 },
+          ...(won ? [{ item_id: 11, game_time_s: 90 }] : []),
+        ],
+      },
+    ],
+  };
+}
+
+function community(path: string): Response {
+  upstreamCalls.push(path);
+  if (broken.some((p) => path.startsWith(p))) return new Response("{}", { status: 500 });
+  if (path.startsWith(`/v1/players/${ACCOUNT}/hero-stats`)) {
+    return ok([{ hero_id: 1, matches_played: 2, wins: 1, kills: 10, deaths: 2, assists: 4 }]);
+  }
+  if (path.startsWith("/v1/matches/metadata")) return ok([match(2, true), match(1, false)]);
+  if (path.startsWith("/v1/assets/items/by-type/upgrade")) {
+    return ok([
+      { id: 10, name: "Extra Spirit", item_slot_type: "spirit", item_tier: 1 },
+      { id: 11, name: "Rapid Recharge", item_slot_type: "spirit", item_tier: 3 },
+    ]);
+  }
+  if (path.startsWith("/v1/assets/heroes/1")) return ok({ id: 1, name: "Infernus", images: {} });
+  return new Response("{}", { status: 404 });
+}
+
+async function call(query: Record<string, string>, withCookie = true) {
+  const out = { status: 0, body: null as any, headers: {} as Record<string, string> };
+  const res: any = {
+    setHeader: (k: string, v: string) => ((out.headers[k.toLowerCase()] = v), res),
+    status: (s: number) => ((out.status = s), res),
+    json: (b: unknown) => void (out.body = JSON.parse(JSON.stringify(b))),
+  };
+  const req: any = { method: "GET", query, headers: withCookie ? { cookie } : {} };
+  await handler(req, res);
+  return out;
+}
+
+beforeEach(async () => {
+  redis = new Map();
+  upstreamCalls = [];
+  broken = [];
+  vi.stubEnv("KV_REST_API_URL", "https://redis.test");
+  vi.stubEnv("KV_REST_API_TOKEN", "test");
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (!url.startsWith("https://redis.test")) {
+      return community(url.replace("https://api.deadlock-api.com", ""));
+    }
+    const [cmd, key, value] = JSON.parse(String(init?.body)) as string[];
+    if (cmd === "GET") return ok({ result: redis.get(key!) ?? null });
+    if (cmd === "SET") redis.set(key!, value!);
+    return ok({ result: "OK" });
+  });
+  redis.set(userKey("u1"), JSON.stringify({ id: "u1", status: "approved", role: "user" }));
+  cookie = `ms_session=${await createSession("u1")}`;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+test("a warm cache never answers someone without a session", async () => {
+  const first = await call(STATS);
+  expect(first.status).toBe(200);
+  expect(first.headers["cache-control"]).toBe("private, no-store");
+  const anonymous = await call(STATS, false);
+  expect(anonymous.status).toBe(401);
+  expect(anonymous.body.available).toBeUndefined();
+});
+
+test("a complete response is reused without new upstream calls", async () => {
+  const first = await call(STATS);
+  const calls = upstreamCalls.length;
+  expect((await call(STATS)).body).toEqual(first.body);
+  expect(upstreamCalls.length).toBe(calls);
+});
+
+test("a failure is not cached: the next call recovers", async () => {
+  broken = ["/v1/players"];
+  expect((await call(STATS)).body.available).toBe(false);
+  broken = [];
+  expect((await call(STATS)).body).toMatchObject({ available: true, partial: false, error: null });
+});
+
+test("missing history is reported as partial and not cached", async () => {
+  broken = ["/v1/matches"];
+  expect((await call(STATS)).body).toMatchObject({ available: true, partial: true, matches: 2 });
+  broken = [];
+  expect((await call(STATS)).body).toMatchObject({ partial: false, itemsMatchesCovered: 2 });
+});
+
+test("a failed enrichment is served but not cached", async () => {
+  broken = ["/v1/assets/heroes"];
+  expect((await call(STATS)).body.heroes[0].name).toBe("Herói 1");
+  broken = [];
+  expect((await call(STATS)).body.heroes[0].name).toBe("Infernus");
+});
+
+test("an expired copy still covers a failed refresh", async () => {
+  await call(STATS);
+  vi.useFakeTimers({ now: Date.now() + 7 * 60 * 60 * 1000, toFake: ["Date"] });
+  broken = ["/v1/matches"];
+  const { body } = await call(STATS);
+  expect(body).toMatchObject({ partial: false, itemsMatchesCovered: 2 });
+  expect(body.error).toBeTruthy();
+});
+
+test("totals and history both ask for normal mode only", async () => {
+  await call(STATS);
+  const urls = upstreamCalls.filter((p) => p.includes("/hero-stats") || p.includes("/metadata"));
+  expect(urls).toHaveLength(2);
+  for (const url of urls) expect(url).toContain("game_mode=normal");
+});
+
+test("own items exclude abilities and carry their own match base", async () => {
+  const { body } = await call(STATS);
+  expect(body.heroItems).toEqual([
+    { heroId: 1, matches: 2, items: [{ itemId: 10, matches: 2 }, { itemId: 11, matches: 1 }] },
+  ]);
+  expect(body.recentForm).toEqual({ matches: 2, wins: 1, results: [false, true] });
+});

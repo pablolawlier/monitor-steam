@@ -995,7 +995,7 @@ function MatchupsSection({
         Confrontos — contra quem {hero.name} ganha e perde
       </h4>
       <p className="mb-2 text-xs text-[var(--dim)]">
-        Taxa de vitória do herói contra cada inimigo, na temporada atual. Toca num
+        Taxa de vitória do herói contra cada inimigo na mesma lane, na temporada atual. Toca num
         inimigo pra ver os itens que mais vencem contra ele.
       </p>
       {countersQuery.isPending && !counters ? (
@@ -1133,7 +1133,7 @@ function MatchupsSection({
       ) : synergy?.available ? (
         <div className="mt-3">
           <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-            Melhores duplas — com quem jogar
+            Melhores duplas de lane — com quem jogar
           </h5>
           <ul className="space-y-1.5">
             {synergy.topDuos.map((duo) => {

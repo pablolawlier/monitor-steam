@@ -504,22 +504,18 @@ Hoje os perfis vivem só em `localStorage` (`monitor-steam:users`,
 cliente passa a espelhar essa lista no servidor — sem mudar o que o
 usuário vê, e sem nunca enviar a chave da Steam.
 
-**Regras de merge (cliente, na Frente 2):**
+**Regras atuais (`client/src/profiles.ts`):**
 
-1. **No login:** buscar `me` (perfis do servidor) e juntar com os
-   perfis locais por `steamId`:
-   - perfil só no servidor → entra na lista local (sem `apiKey`);
-   - perfil só no local → fica (com a `apiKey` local);
-   - nos dois → nome do servidor vence; `apiKey` do local é mantida.
-   - `activeId`: o do servidor, se ele existir na lista unida;
-     senão o local.
-   - Depois do merge, chamar `sync-profiles` com a lista unida
-     (**sem** `apiKey`).
-2. **Primeiro login do Pablo:** o local dele já tem o Pabim; o
-   servidor está vazio — o merge sobe o Pabim. Nada se perde.
-3. **Adicionar/remover/renomear perfil** no app: atualizar o
-   `localStorage` como hoje **e** chamar `sync-profiles` em seguida
-   (é barato; sem debounce — a ação é rara).
+1. **Uma lista por conta** em `monitor-steam:users:<accountId>`. No login,
+   a lista do servidor manda: perfil removido em outro aparelho não volta.
+   A `apiKey` vem sempre do navegador.
+2. **Mudança local** (adicionar/remover/renomear/trocar) é gravada com
+   `dirty: true` e enviada por `sync-profiles`; `dirty` cai quando o
+   servidor confirma. Só uma lista `dirty` é unida à do servidor.
+3. **Ao sair**, a lista e as chaves da conta são apagadas do navegador (se
+   ainda houver mudança pendente, a lista fica, sem as chaves). A lista
+   antiga, sem conta (`monitor-steam:users`), é adotada uma única vez: pela
+   sessão já aberta ou, após um login, se a pessoa confirmar.
 4. **Trocar de aparelho:** os perfis descem do servidor; a chave da
    Steam (se o servidor não tiver `STEAM_API_KEY`) precisa ser colada
    de novo naquele aparelho — comportamento documentado, não bug.

@@ -170,12 +170,16 @@ export interface DeadlockMatch {
 
 export interface DeadlockHeroItems {
   heroId: number;
-  /** Top 12 shop items bought with this hero (item id + matches). */
+  /** Recorded matches with this hero: the base for the item pick %. */
+  matches: number;
+  /** Every shop item bought with this hero (item id + matches). */
   items: { itemId: number; matches: number }[];
 }
 
 export interface DeadlockStats {
   available: boolean;
+  /** Totals loaded, but the match history did not (its fields are empty). */
+  partial: boolean;
   error: string | null;
   matches: number;
   wins: number;
@@ -305,7 +309,11 @@ export interface DeadlockStatsArgs {
 /** Deadlock stats from the community API (no Steam key needed). */
 export async function getDeadlockStats(args: DeadlockStatsArgs): Promise<DeadlockStats> {
   const qs = new URLSearchParams({ op: "stats", steamId: args.steamId });
-  return requestJson<DeadlockStats>(apiUrl(`/api/deadlock?${qs}`));
+  const fresh = await requestJson<DeadlockStats>(apiUrl(`/api/deadlock?${qs}`));
+  if (fresh.available && !fresh.partial) return fresh;
+  // A failed or partial refresh never replaces the last complete stats.
+  const saved = loadCachedDeadlockStats(args.steamId);
+  return saved ? { ...saved.stats, error: fresh.error } : fresh;
 }
 
 // ---------------------------------------------------------------------------
@@ -867,10 +875,12 @@ export function steamIdToAccountId(steamId: string): number {
 // The stats endpoint walks the full match history on a cold function and
 // can take many seconds; the cache makes the Deadlock section render
 // instantly on every load while the endpoint refreshes in the background.
-// Only successful (`available`) payloads are cached.
+// Only complete payloads are cached.
 // ---------------------------------------------------------------------------
 
-const DEADLOCK_CACHE_KEY = "monitor-steam:deadlock-stats";
+// v2: normal mode only. Older entries mix Street Brawl in and are dropped.
+const DEADLOCK_CACHE_KEY = "monitor-steam:deadlock-stats-v2";
+const OLD_DEADLOCK_CACHE_KEY = "monitor-steam:deadlock-stats";
 
 interface DeadlockCacheEntry {
   savedAt: number;
@@ -882,6 +892,7 @@ export function loadCachedDeadlockStats(
   steamId: string,
 ): { stats: DeadlockStats; savedAt: number } | null {
   try {
+    localStorage.removeItem(`${OLD_DEADLOCK_CACHE_KEY}:${steamId}`);
     const raw = localStorage.getItem(`${DEADLOCK_CACHE_KEY}:${steamId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
@@ -897,7 +908,8 @@ export function loadCachedDeadlockStats(
 }
 
 export function saveCachedDeadlockStats(steamId: string, stats: DeadlockStats): void {
-  if (!stats.available) return;
+  // `error` set = an older copy shown again after a failed refresh.
+  if (!stats.available || stats.partial || stats.error) return;
   try {
     const entry: DeadlockCacheEntry = { savedAt: Date.now(), stats };
     localStorage.setItem(`${DEADLOCK_CACHE_KEY}:${steamId}`, JSON.stringify(entry));

@@ -16,9 +16,10 @@
 //   op=hero-vs-items&heroId=..&enemyId=..  (top items in matches vs one enemy hero)
 //   op=sounds&matchId=..&heroId=..&team=Team0|Team1&variant=0
 //
-// No database, no cache: every call reads live. Successful stats
-// responses carry `Cache-Control: s-maxage=21600` (6h, mirroring the
-// original server cache) so the Vercel edge can reuse them.
+// Responses are cached in Redis (server/responseCache.ts), read only AFTER
+// the login gate, and only complete ones are stored. They must never carry
+// `s-maxage`: the Vercel CDN ignores cookies, so a public cache would serve
+// them to anyone without a session.
 //
 // Sound/image URLs are DIRECT CDN URLs (assets-bucket.deadlock-api.com
 // sends `Access-Control-Allow-Origin: *`), never downloaded or proxied.
@@ -31,7 +32,9 @@ const DEADLOCK_SOUNDS_CDN = "https://assets-bucket.deadlock-api.com/assets-api-r
 
 // O app inteiro fica atrás do login: sem sessão aprovada, nem o
 // glossário responde por URL direta (ver docs/AUTH-ARCHITECTURE.md).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { AuthApiError, requireSession } from "./authlib.js";
+import { cached, type Quality } from "../server/responseCache.js";
 
 // ---------------------------------------------------------------------------
 // Minimal Vercel Node-runtime request/response types (no @vercel/node dep).
@@ -86,7 +89,24 @@ async function mapLimit<T, R>(
   return results;
 }
 
-async function deadlockGet(path: string, retries = 1): Promise<unknown> {
+/** Upstream failures of the current request, including the ones handlers
+ *  swallow (a missing item name…): such a response is never cached. */
+const upstream = new AsyncLocalStorage<{ failures: number }>();
+
+async function deadlockGet(path: string): Promise<unknown> {
+  try {
+    return await deadlockFetch(path);
+  } catch (e) {
+    // 404 is a stable answer (e.g. a deleted build), not an outage.
+    const store = upstream.getStore();
+    if (store && !(e instanceof UpstreamNotFound)) store.failures += 1;
+    throw e;
+  }
+}
+
+class UpstreamNotFound extends Error {}
+
+async function deadlockFetch(path: string, retries = 1): Promise<unknown> {
   const res = await fetch(`${DEADLOCK_API}${path}`, {
     headers: { accept: "application/json", "user-agent": "MonitorSteam/1.0" },
     signal: timeoutSignal(30000),
@@ -100,9 +120,12 @@ async function deadlockGet(path: string, retries = 1): Promise<unknown> {
       const retryAfter = Number(res.headers.get("retry-after") ?? "1");
       const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000;
       await new Promise((resolve) => setTimeout(resolve, Math.min(delayMs, 5000)));
-      return deadlockGet(path, retries - 1);
+      return deadlockFetch(path, retries - 1);
     }
     throw new Error("A API comunitária do Deadlock limitou as requisições por agora.");
+  }
+  if (res.status === 404) {
+    throw new UpstreamNotFound("A API comunitária do Deadlock respondeu com erro 404.");
   }
   if (!res.ok) {
     throw new Error(`A API comunitária do Deadlock respondeu com erro ${res.status}.`);
@@ -207,8 +230,17 @@ interface DeadlockMatch {
   headshotKills: number | null;
 }
 
+interface HeroItems {
+  heroId: number;
+  matches: number;
+  items: { itemId: number; matches: number }[];
+}
+
 interface DeadlockStatsResponse {
   available: boolean;
+  /** True when the totals loaded but the match history did not: items,
+   *  patrons, recent form and matches are missing, not zero. */
+  partial: boolean;
   error: string | null;
   matches: number;
   wins: number;
@@ -220,12 +252,10 @@ interface DeadlockStatsResponse {
   heroes: DeadlockHero[];
   items: DeadlockItem[];
   itemsMatchesCovered: number;
-  /** Per-hero shop-item counts (top 12 per hero, item id + matches) from
-   *  the same recorded-history walk, so the client can show the
-   *  player's own pick % for a hero's meta items next to the meta
-   *  numbers. Abilities are not filtered out here — they never match a
-   *  meta item id, so the client ignores them. */
-  heroItems: { heroId: number; items: { itemId: number; matches: number }[] }[];
+  /** Every shop item bought per hero (abilities excluded) from the same
+   *  recorded-history walk. `matches` is the hero's match count in that
+   *  walk — the base for the player's own pick %. */
+  heroItems: HeroItems[];
   patrons: { hiddenKing: DeadlockPatron; archmother: DeadlockPatron } | null;
   recentForm: DeadlockRecentForm | null;
   bestMatches: DeadlockMatch[];
@@ -235,6 +265,7 @@ interface DeadlockStatsResponse {
 
 const EMPTY_STATS: DeadlockStatsResponse = {
   available: false,
+  partial: false,
   error: null,
   matches: 0,
   wins: 0,
@@ -266,15 +297,18 @@ const EMPTY_STATS: DeadlockStatsResponse = {
  * The bulk metadata endpoint returns each match's item purchases; it has
  * no offset, so histories longer than one page are walked with a
  * max_match_id cursor (inclusive, hence last id - 1). Abilities are mixed
- * into the purchase list, so candidates are resolved against the assets
- * API and only shop upgrades ("type": "upgrade") count. Best-effort: any
- * failure returns no items/patrons/recent form rather than a partial
- * history mislabeled as all time, and the rest of the stats stand.
+ * into the purchase list, so only ids in the shop catalog
+ * ("type": "upgrade") count. Any failure throws: the caller marks the
+ * response as partial instead of passing off a missing history as empty.
+ *
+ * Normal mode only: this endpoint returns every mode by default, while
+ * hero-stats (the totals) defaults to normal — without the filter, Street
+ * Brawl leaks into recent form, best matches, items and patrons.
  */
 async function fetchMatchHistory(accountId: number): Promise<{
   items: DeadlockItem[];
   matchesCovered: number;
-  heroItems: { heroId: number; items: { itemId: number; matches: number }[] }[];
+  heroItems: HeroItems[];
   patrons: { hiddenKing: DeadlockPatron; archmother: DeadlockPatron } | null;
   recentForm: DeadlockRecentForm | null;
   bestMatches: DeadlockMatch[];
@@ -283,7 +317,7 @@ async function fetchMatchHistory(accountId: number): Promise<{
   const empty: {
     items: DeadlockItem[];
     matchesCovered: number;
-    heroItems: { heroId: number; items: { itemId: number; matches: number }[] }[];
+    heroItems: HeroItems[];
     patrons: { hiddenKing: DeadlockPatron; archmother: DeadlockPatron } | null;
     recentForm: DeadlockRecentForm | null;
     bestMatches: DeadlockMatch[];
@@ -297,273 +331,273 @@ async function fetchMatchHistory(accountId: number): Promise<{
     bestMatches: [],
     heroMatches: [],
   };
-  try {
-    const PAGE_SIZE = 1000;
-    type MatchPage = {
-      match_id?: number;
-      start_time?: string;
-      duration_s?: number;
-      winning_team?: string;
-      players?: {
-        account_id?: number;
-        hero_id?: number;
-        team?: string;
-        kills?: number;
-        deaths?: number;
-        assists?: number;
-        net_worth?: number;
-        last_hits?: number;
-        denies?: number;
-        player_level?: number;
-        final_stats?: {
-          player_damage?: number;
-          player_damage_taken?: number;
-          player_healing?: number;
-          creep_kills?: number;
-          creep_damage?: number;
-          boss_damage?: number;
-          neutral_kills?: number;
-          bullet_kills?: number;
-          ability_kills?: number;
-          melee_kills?: number;
-          headshot_kills?: number;
-        };
-        items?: { item_id?: number }[];
-      }[];
+  const catalogPromise = fetchShopCatalog();
+  // Awaited after the walk; this only avoids an unhandled rejection if the walk throws first.
+  catalogPromise.catch(() => undefined);
+  const PAGE_SIZE = 1000;
+  type MatchPage = {
+    match_id?: number;
+    start_time?: string;
+    duration_s?: number;
+    winning_team?: string;
+    players?: {
+      account_id?: number;
+      hero_id?: number;
+      team?: string;
+      kills?: number;
+      deaths?: number;
+      assists?: number;
+      net_worth?: number;
+      last_hits?: number;
+      denies?: number;
+      player_level?: number;
+      final_stats?: {
+        player_damage?: number;
+        player_damage_taken?: number;
+        player_healing?: number;
+        creep_kills?: number;
+        creep_damage?: number;
+        boss_damage?: number;
+        neutral_kills?: number;
+        bullet_kills?: number;
+        ability_kills?: number;
+        melee_kills?: number;
+        headshot_kills?: number;
+      };
+      items?: { item_id?: number }[];
     }[];
-    // Count, per item, in how many recorded matches it was bought
-    // (sold later still counts as bought).
-    const counts = new Map<number, { matches: number; firstSeen: number }>();
-    // Same count, split per hero, for the player's own pick % per hero.
-    const heroItemCounts = new Map<number, Map<number, number>>();
-    const patrons = {
-      hiddenKing: { matches: 0, wins: 0 },
-      archmother: { matches: 0, wins: 0 },
-    };
-    // Recent form: the walk is newest-first, so the first 10 matches
-    // with a known side and winner are the last 10 results.
-    const recentResultsDesc: boolean[] = [];
-    // Every recorded match grouped by hero (newest first, as walked)
-    // and the best match per hero, filled during the same walk. Stored
-    // lists are capped so a huge history can't bloat the payload;
-    // the best match is computed over the full walk either way.
-    const MAX_MATCHES_PER_HERO = 200;
-    const MAX_MATCHES_TOTAL = 1500;
-    const matchesByHero = new Map<number, DeadlockMatch[]>();
-    const bestByHero = new Map<number, DeadlockMatch>();
-    let storedMatches = 0;
-    const seenMatchIds = new Set<number>();
-    let matchesCovered = 0;
-    let matchIndex = 0;
-    let maxMatchId: number | null = null;
-    for (;;) {
-      const cursor = maxMatchId === null ? "" : `&max_match_id=${maxMatchId}`;
-      const raw = await deadlockGet(
-        `/v1/matches/metadata?account_ids=${accountId}&only_filtered_players=true&include_player_items=true&include_info=true&include_player_info=true&include_player_kda=true&include_player_final_stats=true&limit=${PAGE_SIZE}&order_by=match_id&order_direction=desc${cursor}`,
+  }[];
+  // Count, per item, in how many recorded matches it was bought
+  // (sold later still counts as bought).
+  const counts = new Map<number, { matches: number; firstSeen: number }>();
+  // Same count, split per hero, for the player's own pick % per hero.
+  const heroItemCounts = new Map<number, Map<number, number>>();
+  const heroMatchCounts = new Map<number, number>();
+  const patrons = {
+    hiddenKing: { matches: 0, wins: 0 },
+    archmother: { matches: 0, wins: 0 },
+  };
+  // Recent form: the walk is newest-first, so the first 10 matches
+  // with a known side and winner are the last 10 results.
+  const recentResultsDesc: boolean[] = [];
+  // Every recorded match grouped by hero (newest first, as walked)
+  // and the best match per hero, filled during the same walk. Stored
+  // lists are capped so a huge history can't bloat the payload;
+  // the best match is computed over the full walk either way.
+  const MAX_MATCHES_PER_HERO = 200;
+  const MAX_MATCHES_TOTAL = 1500;
+  const matchesByHero = new Map<number, DeadlockMatch[]>();
+  const bestByHero = new Map<number, DeadlockMatch>();
+  let storedMatches = 0;
+  const seenMatchIds = new Set<number>();
+  let matchesCovered = 0;
+  let matchIndex = 0;
+  let maxMatchId: number | null = null;
+  for (;;) {
+    const cursor = maxMatchId === null ? "" : `&max_match_id=${maxMatchId}`;
+    const raw = await deadlockGet(
+      `/v1/matches/metadata?account_ids=${accountId}&game_mode=normal&only_filtered_players=true&include_player_items=true&include_info=true&include_player_info=true&include_player_kda=true&include_player_final_stats=true&limit=${PAGE_SIZE}&order_by=match_id&order_direction=desc${cursor}`,
+    );
+    const matches = (Array.isArray(raw) ? raw : []) as MatchPage;
+    let oldestMatchId: number | null = null;
+    for (const match of matches) {
+      if (typeof match.match_id === "number") {
+        if (seenMatchIds.has(match.match_id)) continue;
+        seenMatchIds.add(match.match_id);
+        oldestMatchId =
+          oldestMatchId === null
+            ? match.match_id
+            : Math.min(oldestMatchId, match.match_id);
+      }
+      const player =
+        match.players?.find((p) => p.account_id === accountId) ?? match.players?.[0];
+      if (!player) continue;
+      matchesCovered += 1;
+      // Patron split: only count matches whose side and winner are
+      // both known, so the win rates never guess.
+      const patron =
+        player.team === "Team0"
+          ? patrons.hiddenKing
+          : player.team === "Team1"
+            ? patrons.archmother
+            : null;
+      if (patron && (match.winning_team === "Team0" || match.winning_team === "Team1")) {
+        patron.matches += 1;
+        const won = match.winning_team === player.team;
+        if (won) patron.wins += 1;
+        if (recentResultsDesc.length < 10) recentResultsDesc.push(won);
+      }
+      // Full stat line for every recorded match: grouped by hero for
+      // the match picker, and the best per hero (most kills wins, KDA
+      // and net worth break ties) tracked alongside. Only matches
+      // with a full K/D/A line count.
+      if (
+        typeof match.match_id === "number" &&
+        typeof player.hero_id === "number" &&
+        typeof player.kills === "number" &&
+        typeof player.deaths === "number" &&
+        typeof player.assists === "number"
+      ) {
+        const fs = player.final_stats;
+        const num = (v: number | undefined): number | null =>
+          typeof v === "number" ? v : null;
+        const candidate: DeadlockMatch = {
+          heroId: player.hero_id,
+          matchId: match.match_id,
+          startTime: typeof match.start_time === "string" ? match.start_time : null,
+          durationS: num(match.duration_s),
+          won:
+            match.winning_team === "Team0" || match.winning_team === "Team1"
+              ? match.winning_team === player.team
+              : null,
+          team: typeof player.team === "string" ? player.team : null,
+          kills: player.kills,
+          deaths: player.deaths,
+          assists: player.assists,
+          kda: (player.kills + player.assists) / Math.max(player.deaths, 1),
+          netWorth: num(player.net_worth),
+          lastHits: num(player.last_hits),
+          denies: num(player.denies),
+          playerLevel: num(player.player_level),
+          playerDamage: num(fs?.player_damage),
+          damageTaken: num(fs?.player_damage_taken),
+          healing: num(fs?.player_healing),
+          creepKills: num(fs?.creep_kills),
+          creepDamage: num(fs?.creep_damage),
+          bossDamage: num(fs?.boss_damage),
+          neutralKills: num(fs?.neutral_kills),
+          bulletKills: num(fs?.bullet_kills),
+          abilityKills: num(fs?.ability_kills),
+          meleeKills: num(fs?.melee_kills),
+          headshotKills: num(fs?.headshot_kills),
+        };
+        const current = bestByHero.get(player.hero_id);
+        const better =
+          !current ||
+          candidate.kills > current.kills ||
+          (candidate.kills === current.kills &&
+            (candidate.kda > current.kda ||
+              (candidate.kda === current.kda &&
+                (candidate.netWorth ?? 0) > (current.netWorth ?? 0))));
+        if (better) bestByHero.set(player.hero_id, candidate);
+        const heroList = matchesByHero.get(player.hero_id) ?? [];
+        if (heroList.length < MAX_MATCHES_PER_HERO && storedMatches < MAX_MATCHES_TOTAL) {
+          heroList.push(candidate);
+          matchesByHero.set(player.hero_id, heroList);
+          storedMatches += 1;
+        }
+      }
+      const bought = new Set(
+        (player.items ?? [])
+          .map((i) => i.item_id)
+          .filter((id): id is number => typeof id === "number" && id > 0),
       );
-      const matches = (Array.isArray(raw) ? raw : []) as MatchPage;
-      let oldestMatchId: number | null = null;
-      for (const match of matches) {
-        if (typeof match.match_id === "number") {
-          if (seenMatchIds.has(match.match_id)) continue;
-          seenMatchIds.add(match.match_id);
-          oldestMatchId =
-            oldestMatchId === null
-              ? match.match_id
-              : Math.min(oldestMatchId, match.match_id);
+      for (const itemId of bought) {
+        const entry = counts.get(itemId);
+        if (entry) entry.matches += 1;
+        else counts.set(itemId, { matches: 1, firstSeen: matchIndex });
+      }
+      if (typeof player.hero_id === "number") {
+        let perHero = heroItemCounts.get(player.hero_id);
+        if (!perHero) {
+          perHero = new Map<number, number>();
+          heroItemCounts.set(player.hero_id, perHero);
         }
-        const player =
-          match.players?.find((p) => p.account_id === accountId) ?? match.players?.[0];
-        if (!player) continue;
-        matchesCovered += 1;
-        // Patron split: only count matches whose side and winner are
-        // both known, so the win rates never guess.
-        const patron =
-          player.team === "Team0"
-            ? patrons.hiddenKing
-            : player.team === "Team1"
-              ? patrons.archmother
-              : null;
-        if (patron && (match.winning_team === "Team0" || match.winning_team === "Team1")) {
-          patron.matches += 1;
-          const won = match.winning_team === player.team;
-          if (won) patron.wins += 1;
-          if (recentResultsDesc.length < 10) recentResultsDesc.push(won);
-        }
-        // Full stat line for every recorded match: grouped by hero for
-        // the match picker, and the best per hero (most kills wins, KDA
-        // and net worth break ties) tracked alongside. Only matches
-        // with a full K/D/A line count.
-        if (
-          typeof match.match_id === "number" &&
-          typeof player.hero_id === "number" &&
-          typeof player.kills === "number" &&
-          typeof player.deaths === "number" &&
-          typeof player.assists === "number"
-        ) {
-          const fs = player.final_stats;
-          const num = (v: number | undefined): number | null =>
-            typeof v === "number" ? v : null;
-          const candidate: DeadlockMatch = {
-            heroId: player.hero_id,
-            matchId: match.match_id,
-            startTime: typeof match.start_time === "string" ? match.start_time : null,
-            durationS: num(match.duration_s),
-            won:
-              match.winning_team === "Team0" || match.winning_team === "Team1"
-                ? match.winning_team === player.team
-                : null,
-            team: typeof player.team === "string" ? player.team : null,
-            kills: player.kills,
-            deaths: player.deaths,
-            assists: player.assists,
-            kda: (player.kills + player.assists) / Math.max(player.deaths, 1),
-            netWorth: num(player.net_worth),
-            lastHits: num(player.last_hits),
-            denies: num(player.denies),
-            playerLevel: num(player.player_level),
-            playerDamage: num(fs?.player_damage),
-            damageTaken: num(fs?.player_damage_taken),
-            healing: num(fs?.player_healing),
-            creepKills: num(fs?.creep_kills),
-            creepDamage: num(fs?.creep_damage),
-            bossDamage: num(fs?.boss_damage),
-            neutralKills: num(fs?.neutral_kills),
-            bulletKills: num(fs?.bullet_kills),
-            abilityKills: num(fs?.ability_kills),
-            meleeKills: num(fs?.melee_kills),
-            headshotKills: num(fs?.headshot_kills),
-          };
-          const current = bestByHero.get(player.hero_id);
-          const better =
-            !current ||
-            candidate.kills > current.kills ||
-            (candidate.kills === current.kills &&
-              (candidate.kda > current.kda ||
-                (candidate.kda === current.kda &&
-                  (candidate.netWorth ?? 0) > (current.netWorth ?? 0))));
-          if (better) bestByHero.set(player.hero_id, candidate);
-          const heroList = matchesByHero.get(player.hero_id) ?? [];
-          if (heroList.length < MAX_MATCHES_PER_HERO && storedMatches < MAX_MATCHES_TOTAL) {
-            heroList.push(candidate);
-            matchesByHero.set(player.hero_id, heroList);
-            storedMatches += 1;
-          }
-        }
-        const bought = new Set(
-          (player.items ?? [])
-            .map((i) => i.item_id)
-            .filter((id): id is number => typeof id === "number" && id > 0),
-        );
+        heroMatchCounts.set(player.hero_id, (heroMatchCounts.get(player.hero_id) ?? 0) + 1);
         for (const itemId of bought) {
-          const entry = counts.get(itemId);
-          if (entry) entry.matches += 1;
-          else counts.set(itemId, { matches: 1, firstSeen: matchIndex });
+          perHero.set(itemId, (perHero.get(itemId) ?? 0) + 1);
         }
-        if (typeof player.hero_id === "number") {
-          let perHero = heroItemCounts.get(player.hero_id);
-          if (!perHero) {
-            perHero = new Map<number, number>();
-            heroItemCounts.set(player.hero_id, perHero);
-          }
-          for (const itemId of bought) {
-            perHero.set(itemId, (perHero.get(itemId) ?? 0) + 1);
-          }
-        }
-        matchIndex += 1;
       }
-      if (matches.length < PAGE_SIZE) break;
-      // A full page with no usable cursor would silently truncate the
-      // history; fail the items block instead of calling it all time.
-      if (oldestMatchId === null || oldestMatchId <= 1) {
-        throw new Error("Histórico de partidas do Deadlock sem cursor de paginação.");
-      }
-      const nextCursor = oldestMatchId - 1;
-      if (maxMatchId !== null && nextCursor >= maxMatchId) {
-        throw new Error("Paginação do histórico do Deadlock não avançou.");
-      }
-      maxMatchId = nextCursor;
+      matchIndex += 1;
     }
-    if (matchesCovered === 0) {
-      return { ...empty };
+    if (matches.length < PAGE_SIZE) break;
+    // A full page with no usable cursor would silently truncate the
+    // history; fail the items block instead of calling it all time.
+    if (oldestMatchId === null || oldestMatchId <= 1) {
+      throw new Error("Histórico de partidas do Deadlock sem cursor de paginação.");
     }
-
-    const candidates = [...counts.entries()]
-      .map(([itemId, c]) => ({ itemId, ...c }))
-      .sort((a, b) => b.matches - a.matches || a.firstSeen - b.firstSeen || a.itemId - b.itemId);
-
-    // Resolve assets in batches until 3 shop items are found; hero
-    // abilities (bought every match) are skipped along the way.
-    const items: DeadlockItem[] = [];
-    for (let start = 0; start < candidates.length && items.length < 3; start += 12) {
-      const batch = candidates.slice(start, start + 12);
-      const resolved = await mapLimit(batch, 6, async (candidate) => {
-        try {
-          const asset = (await deadlockGet(`/v1/assets/items/${candidate.itemId}`)) as {
-            name?: string;
-            type?: string;
-            item_slot_type?: string;
-            item_tier?: number;
-            shop_image?: string;
-            image?: string;
-          };
-          return { candidate, asset };
-        } catch {
-          return { candidate, asset: null };
-        }
-      });
-      for (const { candidate, asset } of resolved) {
-        if (items.length >= 3) break;
-        if (!asset?.name || asset.type !== "upgrade") continue;
-        const icon = asset.shop_image ?? asset.image;
-        items.push({
-          itemId: candidate.itemId,
-          name: asset.name,
-          slotType: asset.item_slot_type ?? null,
-          tier: asset.item_tier ?? null,
-          matches: candidate.matches,
-          // Direct community-API asset URL (the original owned it in blobs).
-          iconUrl: icon ?? null,
-        });
-      }
+    const nextCursor = oldestMatchId - 1;
+    if (maxMatchId !== null && nextCursor >= maxMatchId) {
+      throw new Error("Paginação do histórico do Deadlock não avançou.");
     }
-    const patronMatches = patrons.hiddenKing.matches + patrons.archmother.matches;
-    const recentResults = [...recentResultsDesc].reverse();
-    return {
-      items,
-      matchesCovered,
-      heroItems: [...heroItemCounts.entries()].map(([heroId, perHero]) => ({
-        heroId,
-        items: [...perHero.entries()]
-          .map(([itemId, matches]) => ({ itemId, matches }))
-          .sort((a, b) => b.matches - a.matches)
-          .slice(0, 12),
-      })),
-      patrons: patronMatches > 0 ? patrons : null,
-      recentForm:
-        recentResults.length > 0
-          ? {
-              matches: recentResults.length,
-              wins: recentResults.filter(Boolean).length,
-              results: recentResults,
-            }
-          : null,
-      // One best match per hero with a recorded K/D/A line; the client
-      // looks it up by heroId.
-      bestMatches: [...bestByHero.values()],
-      heroMatches: [...matchesByHero.entries()].map(([heroId, matches]) => ({
-        heroId,
-        matches,
-      })),
-    };
-  } catch {
+    maxMatchId = nextCursor;
+  }
+  if (matchesCovered === 0) {
     return { ...empty };
   }
+
+  const candidates = [...counts.entries()]
+    .map(([itemId, c]) => ({ itemId, ...c }))
+    .sort((a, b) => b.matches - a.matches || a.firstSeen - b.firstSeen || a.itemId - b.itemId);
+
+  const catalog = await catalogPromise;
+  const items: DeadlockItem[] = candidates.flatMap((candidate) => {
+    const asset = catalog.get(candidate.itemId);
+    return asset ? [{ itemId: candidate.itemId, ...asset, matches: candidate.matches }] : [];
+  }).slice(0, 3);
+  const patronMatches = patrons.hiddenKing.matches + patrons.archmother.matches;
+  const recentResults = [...recentResultsDesc].reverse();
+  return {
+    items,
+    matchesCovered,
+    heroItems: [...heroItemCounts.entries()].map(([heroId, perHero]) => ({
+      heroId,
+      matches: heroMatchCounts.get(heroId) ?? 0,
+      items: [...perHero.entries()]
+        .filter(([itemId]) => catalog.has(itemId))
+        .map(([itemId, matches]) => ({ itemId, matches }))
+        .sort((a, b) => b.matches - a.matches),
+    })),
+    patrons: patronMatches > 0 ? patrons : null,
+    recentForm:
+      recentResults.length > 0
+        ? {
+            matches: recentResults.length,
+            wins: recentResults.filter(Boolean).length,
+            results: recentResults,
+          }
+        : null,
+    // One best match per hero with a recorded K/D/A line; the client
+    // looks it up by heroId.
+    bestMatches: [...bestByHero.values()],
+    heroMatches: [...matchesByHero.entries()].map(([heroId, matches]) => ({
+      heroId,
+      matches,
+    })),
+  };
+}
+
+/** Shop items by id. One call covers every item, abilities excluded. */
+async function fetchShopCatalog(): Promise<
+  Map<number, { name: string; slotType: string | null; tier: number | null; iconUrl: string | null }>
+> {
+  const raw = (await deadlockGet("/v1/assets/items/by-type/upgrade")) as {
+    id?: number;
+    name?: string;
+    item_slot_type?: string;
+    item_tier?: number;
+    shop_image?: string;
+    image?: string;
+  }[];
+  const catalog = new Map(
+    (Array.isArray(raw) ? raw : []).flatMap((i) =>
+      typeof i.id === "number" && i.name
+        ? [[i.id, {
+            name: i.name,
+            slotType: i.item_slot_type ?? null,
+            tier: i.item_tier ?? null,
+            iconUrl: i.shop_image ?? i.image ?? null,
+          }] as const]
+        : [],
+    ),
+  );
+  if (catalog.size === 0) throw new Error("A API comunitária não devolveu o catálogo de itens.");
+  return catalog;
 }
 
 async function handleStats(accountId: number): Promise<DeadlockStatsResponse> {
   try {
-    const raw = await deadlockGet(`/v1/players/${accountId}/hero-stats`);
+    const raw = await deadlockGet(`/v1/players/${accountId}/hero-stats?game_mode=normal`);
     const rows = (Array.isArray(raw) ? raw : []).filter(
       (r): r is DeadlockHeroStat =>
         typeof r === "object" &&
@@ -590,7 +624,7 @@ async function handleStats(accountId: number): Promise<DeadlockStatsResponse> {
     const played = [...rows]
       .sort((a, b) => b.matches_played - a.matches_played)
       .slice(0, 40);
-    const historyPromise = fetchMatchHistory(accountId);
+    const historyPromise = fetchMatchHistory(accountId).catch(() => null);
     const heroes = await mapLimit(played, 6, async (r): Promise<DeadlockHero> => {
       let name = `Herói ${r.hero_id}`;
       let iconUrl: string | null = null;
@@ -623,7 +657,9 @@ async function handleStats(accountId: number): Promise<DeadlockStatsResponse> {
     const history = await historyPromise;
     return {
       available: true,
-      error: null,
+      partial: history === null,
+      error:
+        history === null ? "O histórico de partidas não carregou agora — tenta de novo em instantes." : null,
       matches,
       wins,
       winRate: matches > 0 ? wins / matches : 0,
@@ -632,13 +668,13 @@ async function handleStats(accountId: number): Promise<DeadlockStatsResponse> {
       assists,
       kda: (kills + assists) / Math.max(deaths, 1),
       heroes,
-      items: history.items,
-      itemsMatchesCovered: history.matchesCovered,
-      heroItems: history.heroItems,
-      patrons: history.patrons,
-      recentForm: history.recentForm,
-      bestMatches: history.bestMatches,
-      heroMatches: history.heroMatches,
+      items: history?.items ?? [],
+      itemsMatchesCovered: history?.matchesCovered ?? 0,
+      heroItems: history?.heroItems ?? [],
+      patrons: history?.patrons ?? null,
+      recentForm: history?.recentForm ?? null,
+      bestMatches: history?.bestMatches ?? [],
+      heroMatches: history?.heroMatches ?? [],
       updatedAt: new Date().toISOString(),
     };
   } catch (e) {
@@ -662,7 +698,7 @@ async function handleStats(accountId: number): Promise<DeadlockStatsResponse> {
 // pick % denominator and the item/build windows always line up). Pick
 // % = player-matches where the item was bought ÷ total player-matches
 // with the hero in the same window. Analytics refresh daily on the
-// community API side, so the response is cached 24h at the edge.
+// community API side, so the response is cached for 24h.
 // ---------------------------------------------------------------------------
 
 /**
@@ -981,7 +1017,7 @@ async function handleHeroMeta(heroId: number): Promise<HeroMetaResponse> {
 // (phases like "Core" or "Survival", plus the game's own
 // `#Citadel_HeroBuilds_EarlyGame` etc. keys), each mod an item id.
 // Items are resolved through the assets API in batches, like hero-meta.
-// Builds change rarely, so the response is cached 24h at the edge.
+// Builds change rarely, so the response is cached for 24h.
 //
 // There is NO write API to favorite a build inside Deadlock — the
 // client shows the build id with a copy button and tells the player to
@@ -1136,7 +1172,7 @@ async function handleBuildDetail(
 //
 // All six ops share the Season 2 window (META_SINCE) so win/pick/KDA,
 // counters and synergy are comparable with hero-meta. Analytics refresh
-// daily upstream, so every response is cached 24h at the edge; the
+// daily upstream, so every response is cached for 24h; the
 // client also caches per hero in localStorage, like hero-meta.
 //
 //   hero-roster    hero-stats + hero-ban-stats + assets/heroes (1 call
@@ -1592,7 +1628,7 @@ async function handleHeroCounters(heroId: number): Promise<HeroCountersResponse>
   });
   try {
     const raw = await deadlockGet(
-      `/v1/analytics/hero-counter-stats?min_unix_timestamp=${META_SINCE}&min_matches=100`,
+      `/v1/analytics/hero-counter-stats?same_lane_filter=true&min_unix_timestamp=${META_SINCE}&min_matches=100`,
     );
     const rows: HeroCounterRow[] = [];
     for (const r of Array.isArray(raw) ? raw : []) {
@@ -1670,7 +1706,7 @@ async function handleHeroSynergy(heroId: number): Promise<HeroSynergyResponse> {
   });
   try {
     const raw = await deadlockGet(
-      `/v1/analytics/hero-synergy-stats?min_unix_timestamp=${META_SINCE}&min_matches=100`,
+      `/v1/analytics/hero-synergy-stats?same_lane_filter=true&min_unix_timestamp=${META_SINCE}&min_matches=100`,
     );
     const rows: HeroSynergyRow[] = [];
     for (const r of Array.isArray(raw) ? raw : []) {
@@ -2111,9 +2147,38 @@ function queryParam(query: VercelRequest["query"], name: string): string | null 
   return v ?? null;
 }
 
+const HOUR = 60 * 60;
+
+/** Run one op through the Redis cache, storing only complete responses. */
+function cachedOp<T extends { error: string | null }>(
+  key: string,
+  freshSeconds: number,
+  load: () => Promise<T>,
+  isOk: (data: T) => boolean,
+): Promise<T> {
+  return cached({
+    key,
+    freshSeconds,
+    load: () =>
+      upstream.run({ failures: 0 }, async () => {
+        const data = await load();
+        const quality: Quality = !isOk(data)
+          ? "failed"
+          : upstream.getStore()?.failures
+            ? "usable"
+            : "complete";
+        return { data, quality };
+      }),
+  });
+}
+
+const isAvailable = (d: { available: boolean }): boolean => d.available;
+
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  // Everything here sits behind the login: no shared cache may keep it.
+  res.setHeader("Cache-Control", "private, no-store");
   if (req.method === "OPTIONS") {
     res.status(204).json({});
     return;
@@ -2163,9 +2228,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           "Informa steamId (SteamID64) ou accountId (SteamID64 − 76561197960265728).",
         );
       }
-      const stats = await handleStats(accountId);
-      // Mirror the original 6h server cache at the edge.
-      res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=3600");
+      const stats = await cachedOp(
+        `stats:${accountId}`,
+        6 * HOUR,
+        () => handleStats(accountId),
+        (d) => d.available && !d.partial,
+      );
       res.status(200).json(stats);
       return;
     }
@@ -2175,9 +2243,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(heroId) || heroId < 1 || heroId > 255) {
         throw new ApiError(400, "invalid_hero_id", "Informa um heroId válido.");
       }
-      // Analytics refresh daily on the community API side.
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroMeta(heroId));
+      res.status(200).json(
+        await cachedOp(`hero-meta:${heroId}`, 24 * HOUR, () => handleHeroMeta(heroId), isAvailable),
+      );
       return;
     }
 
@@ -2190,16 +2258,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(buildId) || buildId < 1) {
         throw new ApiError(400, "invalid_build_id", "Informa um buildId válido.");
       }
-      // Builds change rarely.
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleBuildDetail(heroId, buildId));
+      res.status(200).json(
+        await cachedOp(`build-detail:${heroId}:${buildId}`, 24 * HOUR, () => handleBuildDetail(heroId, buildId), isAvailable),
+      );
       return;
     }
 
     if (op === "hero-roster") {
-      // One call covers all 44 playable heroes; analytics refresh daily.
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroRoster());
+      res.status(200).json(
+        await cachedOp(`hero-roster`, 24 * HOUR, () => handleHeroRoster(), isAvailable),
+      );
       return;
     }
 
@@ -2208,9 +2276,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(heroId) || heroId < 1 || heroId > 255) {
         throw new ApiError(400, "invalid_hero_id", "Informa um heroId válido.");
       }
-      // Assets change per patch, not per day.
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroProfile(heroId));
+      res.status(200).json(
+        await cachedOp(`hero-profile:${heroId}`, 24 * HOUR, () => handleHeroProfile(heroId), isAvailable),
+      );
       return;
     }
 
@@ -2219,8 +2287,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(heroId) || heroId < 1 || heroId > 255) {
         throw new ApiError(400, "invalid_hero_id", "Informa um heroId válido.");
       }
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroCounters(heroId));
+      res.status(200).json(
+        await cachedOp(`hero-counters:${heroId}`, 24 * HOUR, () => handleHeroCounters(heroId), isAvailable),
+      );
       return;
     }
 
@@ -2229,8 +2298,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(heroId) || heroId < 1 || heroId > 255) {
         throw new ApiError(400, "invalid_hero_id", "Informa um heroId válido.");
       }
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroSynergy(heroId));
+      res.status(200).json(
+        await cachedOp(`hero-synergy:${heroId}`, 24 * HOUR, () => handleHeroSynergy(heroId), isAvailable),
+      );
       return;
     }
 
@@ -2239,8 +2309,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(heroId) || heroId < 1 || heroId > 255) {
         throw new ApiError(400, "invalid_hero_id", "Informa um heroId válido.");
       }
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroMaxFirst(heroId));
+      res.status(200).json(
+        await cachedOp(`hero-max-first:${heroId}`, 24 * HOUR, () => handleHeroMaxFirst(heroId), isAvailable),
+      );
       return;
     }
 
@@ -2256,8 +2327,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (enemyHeroId === heroId) {
         throw new ApiError(400, "invalid_hero_id", "enemyId tem que ser outro herói.");
       }
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
-      res.status(200).json(await handleHeroVsItems(heroId, enemyHeroId));
+      res.status(200).json(
+        await cachedOp(`hero-vs-items:${heroId}:${enemyHeroId}`, 24 * HOUR, () => handleHeroVsItems(heroId, enemyHeroId), isAvailable),
+      );
       return;
     }
 
@@ -2275,9 +2347,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!Number.isInteger(variant) || variant < 0 || variant > 20) {
         throw new ApiError(400, "invalid_variant", "variant vai de 0 a 20.");
       }
-      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=3600");
       res.status(200).json(
-        await handleSounds({ heroId, team, matchId, variant }),
+        await cachedOp(
+          `sounds:${heroId}:${team === "Team1" ? 1 : 0}:${((matchId % 10) + variant) % 10}`,
+          24 * HOUR,
+          () => handleSounds({ heroId, team, matchId, variant }),
+          (d) => d.heroLineUrl !== null && d.patronLineUrl !== null,
+        ),
       );
       return;
     }
