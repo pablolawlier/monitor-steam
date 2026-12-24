@@ -784,7 +784,13 @@ export function CompareView({
                     );
                   }
                   const form = cell.stats.recentForm;
-                  if (!form) return <InfoCell key={i}>Sem forma recente registrada.</InfoCell>;
+                  if (!form) return (
+                    <InfoCell key={i}>
+                      {cell.stats.partial
+                        ? "O histórico não carregou agora."
+                        : "Sem forma recente registrada."}
+                    </InfoCell>
+                  );
                   return (
                     <span key={i}>
                       <MainValue>

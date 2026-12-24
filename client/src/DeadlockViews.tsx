@@ -1496,16 +1496,14 @@ function HeroMetaSection({
   }, [hero.heroId]);
 
   // The player's own item counts with this hero, from the same
-  // recorded history behind the stats (top 8 items per hero).
-  const ownItems = useMemo(
-    () =>
-      (stats.heroItems ?? []).find((g) => g.heroId === hero.heroId)?.items ?? [],
+  // recorded history behind the stats (every shop item).
+  const own = useMemo(
+    () => stats.heroItems.find((g) => g.heroId === hero.heroId),
     [stats.heroItems, hero.heroId],
   );
   const ownPickRate = (itemId: number): number | null => {
-    const entry = ownItems.find((i) => i.itemId === itemId);
-    if (!entry || hero.matches <= 0) return null;
-    return entry.matches / hero.matches;
+    if (!own || own.matches === 0) return null;
+    return (own.items.find((i) => i.itemId === itemId)?.matches ?? 0) / own.matches;
   };
 
   const sortedItems = useMemo(() => {
@@ -2215,7 +2213,13 @@ export function DeadlockSection({
           </p>
         </div>
       )}
-      {showMatchExplorer && stats.heroes.length > 0 && (
+      {stats.partial && (
+        <p role="status" className="rounded-xl bg-[var(--surface-2)] px-3 py-3 text-sm font-semibold text-[var(--text)]">
+          O histórico de partidas não carregou agora. Forma recente, itens, patronos e
+          partidas por herói voltam quando a API comunitária responder.
+        </p>
+      )}
+      {showMatchExplorer && !stats.partial && stats.heroes.length > 0 && (
         <MatchExplorer stats={stats} profile={profile} setNotice={setNotice} />
       )}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -2357,14 +2361,15 @@ export function DeadlockSection({
       <p className="text-xs leading-relaxed text-[var(--dim)]">
         O Deadlock não tem conquistas nem estatísticas na Steam. Estes números vêm da API
         comunitária do Deadlock (deadlock-api.com) e cobrem as partidas registradas por lá —
-        podem não incluir todas as suas horas de jogo. Os itens e os patronos contam todo esse
+        podem não incluir todas as suas horas de jogo. Só entra o modo normal: Street Brawl fica
+        de fora de todos os números. Os itens e os patronos contam todo esse
         histórico registrado (all time); os itens são só de loja (habilidades ficam de fora), e
         cada lado do mapa é um patrono: Hidden King no Âmbar, Archmother no Safira. A forma
         recente cobre as últimas partidas registradas com resultado conhecido.
         {showMatchExplorer
           ? " As partidas por herói vêm desse mesmo histórico registrado: a melhor de cada herói é a de mais abates, e qualquer outra pode ser selecionada na lista."
           : ""}
-        {stats.error ? ` Última tentativa de atualizar falhou: ${stats.error}` : ""}{" "}
+        {stats.error && !stats.partial ? ` Última tentativa de atualizar falhou: ${stats.error}` : ""}{" "}
         {showConnectTutorial && (
           <button
             type="button"

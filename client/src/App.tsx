@@ -13,9 +13,19 @@ import {
   authLogout,
   authMe,
   authSyncProfiles,
+  type AuthMeResponse,
   type PublicUser,
-  type SteamProfileRef,
 } from "./auth";
+import {
+  MAX_PROFILES,
+  clearLegacyProfiles,
+  forgetProfiles,
+  loadLegacyProfiles,
+  loadProfiles,
+  mergeProfiles,
+  saveProfiles,
+  type SteamUser,
+} from "./profiles";
 import {
   AdminPanel,
   LoginScreen,
@@ -34,60 +44,61 @@ import { CompareView } from "./CompareView";
 import { AchievementHub } from "./AchievementHub";
 import { AchievementsCompare } from "./AchievementsCompare";
 
-// ---------------------------------------------------------------------------
-// Multi-user (localStorage): each user keeps their own Steam id + optional
-// API key. Seeded with Pabim, the app owner; friends add their own.
-// ---------------------------------------------------------------------------
+export type { SteamUser };
 
-export interface SteamUser {
-  id: string;
-  name: string;
-  steamId: string;
-  apiKey?: string;
-}
-
-const USERS_KEY = "monitor-steam:users";
-const ACTIVE_USER_KEY = "monitor-steam:active-user";
+/** Shown until the account's own list loads, and as the first profile of an
+ *  account that has none and gave no SteamID when registering. */
 const DEFAULT_USER: SteamUser = {
   id: "pabim",
   name: "Pabim",
   steamId: "76561199009613828",
 };
 
-function loadUsers(): SteamUser[] {
+/** Which account is open in this browser, so other tabs notice a switch. */
+const SESSION_ACCOUNT_KEY = "monitor-steam:session-account";
+
+function setSessionAccount(accountId: string | null): void {
   try {
-    const raw = localStorage.getItem(USERS_KEY);
-    if (!raw) return [DEFAULT_USER];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [DEFAULT_USER];
-    const users = parsed.filter(
-      (u): u is SteamUser =>
-        typeof u === "object" &&
-        u !== null &&
-        typeof (u as SteamUser).steamId === "string" &&
-        typeof (u as SteamUser).name === "string" &&
-        typeof (u as SteamUser).id === "string",
-    );
-    if (users.length === 0) return [DEFAULT_USER];
-    if (!users.some((u) => u.steamId === DEFAULT_USER.steamId)) {
-      users.unshift(DEFAULT_USER);
-    }
-    return users;
+    if (accountId) localStorage.setItem(SESSION_ACCOUNT_KEY, accountId);
+    else localStorage.removeItem(SESSION_ACCOUNT_KEY);
   } catch {
-    return [DEFAULT_USER];
+    // storage blocked
   }
 }
 
-function loadActiveUserId(users: SteamUser[]): string {
-  const saved = localStorage.getItem(ACTIVE_USER_KEY);
-  if (saved && users.some((u) => u.id === saved)) return saved;
-  return users[0]?.id ?? DEFAULT_USER.id;
+/** The pre-accounts list has no owner on record. A session that was already
+ *  open owns it; after a fresh login only the person can tell. */
+function claimLegacyProfiles(me: AuthMeResponse, sessionWasOpen: boolean) {
+  const legacy = loadLegacyProfiles();
+  if (!legacy) return null;
+  const known = [DEFAULT_USER, ...me.profiles].map((p) => p.steamId);
+  if (!legacy.users.some((u) => u.apiKey || !known.includes(u.steamId))) {
+    clearLegacyProfiles(); // nothing in it that the account does not have
+    return null;
+  }
+  const declinedKey = `monitor-steam:legacy-declined:${me.user.id}`;
+  if (!sessionWasOpen) {
+    if (localStorage.getItem(declinedKey)) return null;
+    const names = legacy.users.map((u) => u.name).join(", ");
+    if (!window.confirm(`Este navegador tem perfis Steam salvos antes de separarmos por conta: ${names}. São seus?`)) {
+      localStorage.setItem(declinedKey, "1");
+      return null;
+    }
+  }
+  return legacy;
 }
 
 function newUserId(): string {
   return typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `u-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function syncPayloadKey(
+  profiles: { id: string; name: string; steamId: string }[],
+  activeId: string | null,
+): string {
+  return JSON.stringify([activeId, profiles.map((p) => [p.id, p.name, p.steamId])]);
 }
 
 type Tab = "monitor" | "card" | "biblioteca" | "conquistas" | "deadlock";
@@ -563,8 +574,8 @@ function KeyNeededScreen({
 
 export function App() {
   const queryClient = useQueryClient();
-  const [users, setUsers] = useState<SteamUser[]>(loadUsers);
-  const [activeUserId, setActiveUserId] = useState<string>(() => loadActiveUserId(users));
+  const [users, setUsers] = useState<SteamUser[]>([DEFAULT_USER]);
+  const [activeUserId, setActiveUserId] = useState<string>(DEFAULT_USER.id);
   const activeUser = users.find((u) => u.id === activeUserId) ?? users[0] ?? DEFAULT_USER;
   const [tab, setTab] = useState<Tab>("monitor");
   const [compareOpen, setCompareOpen] = useState(false);
@@ -582,29 +593,13 @@ export function App() {
   const [snapshots, setSnapshots] = useState<DashboardSnapshot[]>(() =>
     loadDailySnapshots(activeUser.steamId),
   );
-  useEffect(() => {
-    try {
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    } catch {
-      // storage unavailable: users live for this session only
-    }
-  }, [users]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(ACTIVE_USER_KEY, activeUser.id);
-    } catch {
-      // ignore
-    }
-  }, [activeUser.id]);
-
   // Switching user resets the game selection (another library) and loads
   // that user's own daily history.
   useEffect(() => {
     setSelectedAppid(null);
     setDetailAppid(null);
     setSnapshots(loadDailySnapshots(activeUser.steamId));
-  }, [activeUser.id]);
+  }, [activeUser.id, activeUser.steamId]);
 
   const dashboardQuery = useQuery({
     queryKey: ["dashboard", activeUser.steamId],
@@ -669,41 +664,32 @@ export function App() {
 
   // --- Portão de login (Frente 2 — docs/AUTH-ARCHITECTURE.md, seções 5–6):
   // nada do app renderiza antes de `me` com sucesso. ----------------------
-  /** Junta os perfis do servidor com os locais, por steamId (doc, seção 5):
-   *  só no servidor → entra (sem apiKey); só no local → fica; nos dois →
-   *  o nome do servidor vence e a apiKey local é mantida. */
-  function mergeServerProfiles(
-    serverProfiles: SteamProfileRef[],
-    serverActiveId: string | null,
-    local: SteamUser[],
-    localActiveId: string,
-  ): { users: SteamUser[]; activeId: string } {
-    const merged = local.map((u) => ({ ...u }));
-    for (const sp of serverProfiles) {
-      const existing = merged.find((u) => u.steamId === sp.steamId);
-      if (existing) {
-        if (existing.name !== sp.name) existing.name = sp.name;
-      } else {
-        merged.push({ id: sp.id, name: sp.name, steamId: sp.steamId });
-      }
+  /** Última lista que o servidor confirmou (ver o efeito de sync abaixo). */
+  const syncedRef = useRef("");
+
+  function openAccount(me: AuthMeResponse, sessionWasOpen: boolean) {
+    const legacy = claimLegacyProfiles(me, sessionWasOpen);
+    const seed: SteamUser = me.user.steamId
+      ? { id: `steam-${me.user.steamId}`, name: me.user.name, steamId: me.user.steamId }
+      : DEFAULT_USER;
+    const merged = mergeProfiles(me, legacy ?? loadProfiles(me.user.id), seed);
+    if (legacy) {
+      saveProfiles(me.user.id, { ...merged, dirty: true });
+      clearLegacyProfiles();
     }
-    const activeId =
-      serverActiveId && merged.some((u) => u.id === serverActiveId)
-        ? serverActiveId
-        : localActiveId;
-    return { users: merged, activeId };
+    syncedRef.current = syncPayloadKey(me.profiles, me.activeId);
+    setSessionAccount(me.user.id);
+    setUsers(merged.users);
+    setActiveUserId(merged.activeId);
+    setAuthUser(me.user);
+    setAuthStatus("authed");
   }
 
   /** Busca `me`, faz o merge dos perfis e marca o usuário como logado.
    *  Devolve false quando não há sessão válida (e ajusta a tela). */
-  async function refreshMe(): Promise<boolean> {
+  async function refreshMe(sessionWasOpen: boolean): Promise<boolean> {
     try {
-      const me = await authMe();
-      const merged = mergeServerProfiles(me.profiles, me.activeId, users, activeUserId);
-      setUsers(merged.users);
-      setActiveUserId(merged.activeId);
-      setAuthUser(me.user);
-      setAuthStatus("authed");
+      openAccount(await authMe(), sessionWasOpen);
       return true;
     } catch (e) {
       if (e instanceof ApiError) {
@@ -735,7 +721,7 @@ export function App() {
   useEffect(() => {
     if (bootDoneRef.current) return;
     bootDoneRef.current = true;
-    void refreshMe();
+    void refreshMe(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -744,21 +730,53 @@ export function App() {
   // (adicionar/remover/renomear/trocar o ativo). Falha aberta: se o sync
   // falhar, o app continua com o cache local e avisa discretamente.
   const syncWarnedRef = useRef(false);
+  const accountId = authUser?.id ?? null;
   useEffect(() => {
-    if (authStatus !== "authed") return;
+    if (authStatus !== "authed" || !accountId) return;
     const refs = users.map(({ id, name, steamId }) => ({ id, name, steamId }));
-    authSyncProfiles(refs, activeUserId).catch(() => {
+    const payload = syncPayloadKey(refs, activeUserId);
+    if (payload === syncedRef.current) {
+      saveProfiles(accountId, { users, activeId: activeUserId, dirty: false });
+      return;
+    }
+    let current = true;
+    saveProfiles(accountId, { users, activeId: activeUserId, dirty: true });
+    authSyncProfiles(refs, activeUserId).then(() => {
+      if (!current) return; // já houve outra mudança, ou a pessoa saiu
+      syncedRef.current = payload;
+      saveProfiles(accountId, { users, activeId: activeUserId, dirty: false });
+    }).catch(() => {
+      if (!current) return;
       if (!syncWarnedRef.current) {
         syncWarnedRef.current = true;
         setNotice("Não consegui sincronizar os perfis com o servidor — eles continuam salvos neste navegador.");
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authStatus, users, activeUserId]);
+    return () => {
+      current = false;
+    };
+  }, [authStatus, accountId, users, activeUserId]);
+
+  // O cookie de sessão vale para todas as abas: se outra aba trocou de conta
+  // ou saiu, esta não pode continuar mostrando (nem sincronizando) a antiga.
+  useEffect(() => {
+    if (!accountId) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_ACCOUNT_KEY && e.newValue !== accountId) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [accountId]);
 
   async function handleLogout() {
     await authLogout().catch(() => undefined);
+    if (accountId) forgetProfiles(accountId);
+    setSessionAccount(null);
     queryClient.clear();
+    setUsers([DEFAULT_USER]);
+    setActiveUserId(DEFAULT_USER.id);
+    setTab("monitor");
+    setProfilesOpen(false);
     setAuthUser(null);
     setAdminOpen(false);
     setCompareOpen(false);
@@ -775,6 +793,10 @@ export function App() {
   });
 
   function addUser(user: SteamUser) {
+    if (users.length >= MAX_PROFILES && !users.some((u) => u.steamId === user.steamId)) {
+      setNotice(`O limite é de ${MAX_PROFILES} perfis — remove um para adicionar outro.`);
+      return;
+    }
     setUsers((prev) => {
       const exists = prev.some((u) => u.steamId === user.steamId);
       return exists
@@ -864,7 +886,7 @@ export function App() {
     }
     return (
       <LoginScreen
-        onAuthed={() => void refreshMe()}
+        onAuthed={() => void refreshMe(false)}
         onPending={() => setAuthStatus("pending")}
         onRejected={() => setAuthStatus("rejected")}
         onNotConfigured={() => setAuthStatus("not-configured")}
