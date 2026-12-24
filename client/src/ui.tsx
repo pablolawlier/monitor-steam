@@ -47,7 +47,36 @@ export const ICONS = {
   volume: "M11 5 6 9H2v6h4l5 4V5Zm4.5 2.5a5 5 0 0 1 0 9M18 5a9.5 9.5 0 0 1 0 14",
   volumeOff: "M11 5 6 9H2v6h4l5 4V5Zm11 4-6 6m0-6 6 6",
   play: "m6 4 14 8-14 8V4Z",
+  chart: "M18 20v-10M12 20V4M6 20v-6",
+  book: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z",
+  scale:
+    "M12 4v16M8 20h8M4 6h16M6 6 3.2 11M6 6l2.8 5M2.5 11h7M18 6l-2.8 5M18 6l2.8 5M14.5 11h7",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  drop: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z",
+  chevronDown: "m6 9 6 6 6-6",
 };
+
+// Steam brand glyph (Simple Icons, CC0) — filled path, recolored via
+// currentColor. Used for the TopBar mark and the page watermark.
+export const STEAM_LOGO_PATH =
+  "M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.456-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z";
+
+export function SteamMark({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d={STEAM_LOGO_PATH} />
+    </svg>
+  );
+}
+
+/** Small leading-icon slot for section labels (h-4 w-4 visual size). */
+export function LabelIcon({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent)]">
+      {children}
+    </span>
+  );
+}
 
 export function CapsuleThumb({ game, className = "h-16 w-11" }: { game: Game; className?: string }) {
   if (game.capsuleUrl) {
@@ -55,14 +84,14 @@ export function CapsuleThumb({ game, className = "h-16 w-11" }: { game: Game; cl
       <img
         src={game.capsuleUrl}
         alt={`Capa de ${game.name}`}
-        className={`${className} shrink-0 rounded-md object-cover`}
+        className={`${className} shrink-0 rounded-lg object-cover`}
         loading="lazy"
       />
     );
   }
   return (
     <div
-      className={`${className} flex shrink-0 items-center justify-center rounded-md bg-[var(--surface-2)] font-mono text-lg font-bold text-[var(--dim)]`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-lg bg-[var(--surface-2)] font-mono text-lg font-bold text-[var(--dim)]`}
       aria-hidden="true"
     >
       {game.name.slice(0, 1).toUpperCase()}
@@ -101,13 +130,13 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-[var(--surface)] pb-safe sm:rounded-3xl ${
+        className={`max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-safe sm:rounded-3xl ${
           wide ? "sm:max-w-6xl" : "max-w-lg"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className={`sticky top-0 z-10 flex items-center justify-between gap-3 bg-[var(--surface)] px-5 py-4 ${
+          className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-4 ${
             wide ? "sm:px-8" : ""
           }`}
         >
@@ -116,7 +145,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)]"
           >
             <Icon path={ICONS.x} />
           </button>

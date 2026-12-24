@@ -27,38 +27,32 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #dfe7f0;
-  --surface: #f4f8fc;
+  --bg: #e9eff6;
+  --surface: #f6f9fd;
   --surface-2: #e6eef7;
-  --text: #101c2c;
+  --text: #0f1b2a;
   --dim: #54687f;
   --border: #c3d2e2;
   --accent: #1a7fb8;
   --on-accent: #ffffff;
-  --cyan: #1a7fb8;
   --green: #5c7a00;
   --amber: #9a6a00;
-  --radius: 14px;
-  --space-surface: var(--surface);
-  --space-surface-alt: var(--surface-2);
-  --space-muted: var(--dim);
-  --space-border: var(--border);
-  --space-accent: var(--accent);
+  --red: #c0262c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b1220;
-    --surface: #131c2e;
-    --surface-2: #1a2740;
-    --text: #e8eef6;
-    --dim: #8fa3bf;
-    --border: #263650;
+    --bg: #080f1c;
+    --surface: #111c2d;
+    --surface-2: #19283d;
+    --text: #edf4fc;
+    --dim: #94a8c0;
+    --border: #293d57;
     --accent: #66c0f4;
     --on-accent: #08131f;
-    --cyan: #66c0f4;
     --green: #a4d007;
     --amber: #e8b34b;
+    --red: #e5484d;
   }
 }
 
@@ -70,4 +64,24 @@ body {
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
     min-height: 2.25rem;
   }
+
+  /* Microinteração global: botões respondem em 150ms nas cores. */
+  button, [role="button"] {
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  /* Exceção: o spinner de carregamento (Tailwind animate-spin) mantém o giro. */
+  .animate-spin {
+    animation: spin 1s linear infinite !important;
+  }
+
+  /* A animação do card é desenhada em canvas (requestAnimationFrame),
+     não por CSS, então não é afetada por esta regra. */
 }

@@ -56,7 +56,15 @@ Qualquer falha de validação ou de upstream retorna HTTP ≠ 2xx com:
 | 400 | `missing_input` / `input_too_long` / `unrecognized_profile` | `op=resolve` com input inválido |
 | 400 | `unknown_op` | `op` desconhecido |
 | 401 | `invalid_api_key` | Steam respondeu 401/403 — **mensagem fixa: `"chave inválida"`** |
+| 401 | `not_authenticated` | sem cookie de sessão ou sessão expirada (`/api/auth`, `/api/steam`, `/api/deadlock`) |
+| 403 | `account_pending` / `account_rejected` | conta aguardando aprovação / rejeitada pelo admin |
+| 403 | `forbidden` | não-admin em op de admin (`/api/auth`) |
 | 403 | `library_not_public` | perfil público mas a biblioteca não está pública ("Detalhes do jogo") |
+| 403 | `friends_list_private` | lista de amigos privada (`op: "friends"` — "Amigos" não está público) |
+| 404 | `user_not_found` | `approve`/`reject`/`set-role` de id inexistente |
+| 409 | `email_taken` | e-mail já cadastrado (`register`) |
+| 429 | `too_many_attempts` | rate limit de login/cadastro |
+| 503 | `auth_not_configured` | Redis de autenticação não existe (falta criar no painel da Vercel) |
 | 404 | `profile_not_found` | Steam não encontrou o perfil |
 | 404 | `vanity_not_found` | `ResolveVanityURL` sem sucesso |
 | 405 | `method_not_allowed` | método HTTP errado |
@@ -323,6 +331,102 @@ Response `200`:
   (`loadCachedAchievementsHub` / `saveCachedAchievementsHub` em
   `client/src/api.ts`, mesmo padrão do cache de Deadlock) e usa
   `staleTime` de 30 min no react-query.
+- Reuso: a comparação de conquistas (`client/src/AchievementsCompare.tsx`,
+  seção "Comparar conquistas" dentro da aba Conquistas) chama este mesmo
+  op uma vez por perfil selecionado (2–4), com os top 20 appids próprios
+  de cada perfil (derivados do dashboard dele) e o mesmo cache por
+  steamid. Nenhum endpoint novo: o resumo (% de conclusão, perfeitos,
+  "quase lá", pontos de raridade, mais rara) é derivado no cliente por
+  `deriveHubSummary` (`client/src/AchievementHub.tsx`, compartilhado com
+  o hub individual).
+
+### `op: "friends"` — lista de amigos do perfil (aba Comparar)
+
+Entregue em 23/12/2026 (Frente 1). `ISteamUser/GetFriendList/v1`
+(`relationship=friend`) + `ISteamUser/GetPlayerSummaries/v2` para
+resolver nome, avatar e visibilidade de cada amigo. É o que alimenta o
+seletor de amigos da aba Comparar — a comparação em si (biblioteca,
+horas, conquistas) é feita pelo cliente chamando `op: "dashboard"` /
+`op: "achievements"` por amigo, com a mesma chave.
+
+Request:
+
+```json
+{ "op": "friends", "steamId": "76561199009613828", "apiKey": "OPCIONAL" }
+```
+
+Response `200`:
+
+```json
+{
+  "steamId": "76561199009613828",
+  "total": 2,
+  "friends": [
+    {
+      "steamid": "76561198000000001",
+      "name": "Amigo Publico",
+      "avatar": "https://avatars.steamstatic.com/76561198000000001_full.jpg",
+      "profileUrl": "https://steamcommunity.com/profiles/76561198000000001/",
+      "visibility": "public",
+      "friendSince": 1700000000
+    },
+    {
+      "steamid": "76561198000000002",
+      "name": "Amigo SoAmigos",
+      "avatar": "https://avatars.steamstatic.com/76561198000000002_full.jpg",
+      "profileUrl": "https://steamcommunity.com/profiles/76561198000000002/",
+      "visibility": "friends-only",
+      "friendSince": 1710000000
+    }
+  ]
+}
+```
+
+Semântica:
+
+- `visibility` vem de `communityvisibilitystate`: `3` → `"public"`,
+  `2` → `"friends-only"`, `1` → `"private"`, qualquer outro/ausente →
+  `"unknown"`. O cliente deve usar isso para avisar que a biblioteca de
+  um amigo privado / só-amigos pode não aparecer no dashboard dele
+  (`isPrivate: true` / `403 library_not_public`).
+- `friendSince` = epoch segundos de quando a amizade começou
+  (`friend_since` do GetFriendList) ou `null` quando a Steam não traz.
+  `avatar`/`profileUrl` são `null` quando a Steam não os devolve.
+- `friends` vem **na ordem devolvida pela Steam** (ordem em que foram
+  adicionados); o cliente ordena por nome se preferir.
+- `GetPlayerSummaries` aceita até 100 SteamIDs por chamada — o servidor
+  divide a lista em lotes de 100 (4 lotes em paralelo). Amigo sem
+  summary devolvido é omitido (nunca se inventa nome/avatar) e `total`
+  conta só os amigos devolvidos.
+- Lista vazia → `200 { steamId, total: 0, friends: [] }` (não é erro).
+- **Lista de amigos privada:** o GetFriendList responde 401, o mesmo
+  código de chave inválida. O servidor desambigua com uma sonda barata
+  (GetPlayerSummaries do próprio usuário, que só precisa de uma chave
+  válida): se a sonda passar, a resposta é `403 friends_list_private`
+  com a mensagem em pt-BR orientando a deixar "Amigos" público nas
+  configurações de privacidade; se a sonda também falhar, é `401
+  invalid_api_key` ("chave inválida") como nos outros ops.
+- Rate limit (`429 steam_rate_limited`) e outros erros da Steam (`502
+  steam_error`) seguem o envelope padrão. `steamId` inválido → `400
+  invalid_steamid`; sem chave → `400 missing_api_key`.
+- **Não há `GetOwnedGames` aqui:** a biblioteca de cada amigo só é
+  legível quando o perfil dele deixa — e o `dashboard` do amigo já
+  trata isso (`isPrivate` / `library_not_public`).
+
+Cliente: `getFriends({ steamId, apiKey? })` em `client/src/api.ts` —
+implementado pela Frente 2 (23/12/2026) junto com o seletor da aba
+Comparar (`client/src/CompareView.tsx`, seção "Meus amigos da Steam"):
+lista os amigos do perfil ativo (avatar + nome, com busca quando são
+mais de 8, e selo "privado"/"só amigos" quando a visibilidade não é
+pública); o Pablo escolhe 2–4 perfis no total (salvos + amigos) para
+comparar na mesma tabela. Cada amigo vira uma coluna virtual (id
+`friend:<steamid>`, sem salvar como perfil): o dashboard e o Deadlock
+dele são lidos com a chave do perfil ativo. Amigo com perfil privado
+mostra nome/avatar no cabeçalho e "Perfil privado." nas colunas Steam
+("Perfil só para amigos." quando a visibilidade é `friends-only`); o
+Deadlock dele continua comparando via API comunitária. Lista de amigos
+privada (`403 friends_list_private`) mostra a mensagem do servidor na
+seção; sem chave, a seção pede para conectar a chave do perfil ativo.
 
 ### `op: "resolve"` — link / SteamID64 / vanity → SteamID64
 
@@ -497,21 +601,27 @@ Response `200`:
     { "buildId": 610355, "name": "Joechuck's DOOR MAXING: Fire and Ice Man", "matches": 141392, "wins": 63423, "winRate": 0.449, "players": 29483 }
   ],
   "items": [
-    { "itemId": 7409189, "name": "Improved Spirit", "slotType": "spirit", "tier": 2, "iconUrl": "https://assets-bucket.deadlock-api.com/....png", "matches": 1035781, "wins": 482639, "winRate": 0.466, "pickRate": 0.45, "avgBuyTimeS": 936.6 }
+    { "itemId": 7409189, "name": "Improved Spirit", "slotType": "spirit", "tier": 2, "iconUrl": "https://assets-bucket.deadlock-api.com/....png", "matches": 1035781, "wins": 482639, "winRate": 0.466, "pickRate": 0.45, "avgBuyTimeS": 936.6, "sellRate": 0.87, "avgSellTimeS": 1335.7, "avgBuyTimeRelative": 0.23 }
   ],
   "heroMatchesTotal": 2300000,
   "abilityOrders": [
-    { "abilities": [ { "itemId": 103496908, "name": "Call Bell", "iconUrl": "https://assets-bucket.deadlock-api.com/....png" } ], "matches": 35187, "wins": 16726, "winRate": 0.475, "players": 11451 }
+    { "abilities": [ { "itemId": 103496908, "name": "Call Bell", "iconUrl": "https://assets-bucket.deadlock-api.com/....png" } ], "matches": 35187, "wins": 16726, "winRate": 0.475, "players": 11451, "avgUpgradeTimesS": [12.1, 63.3, 107.4], "kills": 210159, "deaths": 277300, "assists": 728071 }
   ],
-  "windowStart": "2026-11-21T00:00:00.000Z",
+  "windowStart": "2026-11-05T20:00:00.000Z",
   "updatedAt": "2026-12-21T14:00:00.000Z"
 }
 ```
 
 Semântica:
 
-- Fontes (todas com `min_unix_timestamp=1795219200`, o início da
-  temporada atual, padrão dos próprios endpoints): `item-stats`
+- Fontes (todas com `min_unix_timestamp=1793908800`, o início da
+  Ranked Beta Season 2, 05/11/2026 — **corrigido em 22/12/2026**: o valor
+  antigo, `1795219200` (21/11/2026), não era o início da temporada, e
+  sim o default "30 dias atrás" congelado em 21/12/2026; a temporada
+  vai até 11/03/2027 — verificado ao vivo em
+  `/v1/assets/ranked-seasons`. A troca inclui os primeiros 16 dias da
+  temporada nos números do meta, então win rates, pick % e builds
+  mudam um pouco em relação ao deploy anterior): `item-stats`
   (`hero_id` + `bucket=hero`, `min_matches=500`), `hero-build-stats`
   (`hero_ids`, `min_matches=500`), `ability-order-stats` (`hero_id`,
   `min_matches=500`) e `hero-stats` (denominador). Nomes de builds
@@ -524,7 +634,14 @@ Semântica:
 - `pickRate` = partidas em que o item foi comprado ÷ `heroMatchesTotal`
   (partidas de jogadores com o herói na mesma janela). `winRate` =
   `wins / (wins + losses)`. `avgBuyTimeS` = tempo médio de compra em
-  segundos (ou `null`).
+  segundos (ou `null`). Campos novos (22/12/2026): `sellRate` =
+  compras vendidas depois ÷ compras (0–1, ou `null`),
+  `avgSellTimeS` = tempo médio até a venda (ou `null`),
+  `avgBuyTimeRelative` = tempo médio de compra como fração da duração
+  da partida (0–1, ou `null`); nas ordens, `avgUpgradeTimesS` =
+  tempo médio de jogo (s) de cada upgrade da sequência e
+  `kills`/`deaths`/`assists` = totais da ordem.
+- `windowStart` = `"2026-11-05T20:00:00.000Z"` (início da Season 2).
 - Sem dados do meta para o herói: `available: false` + `error`, HTTP 200.
 - Cache: resposta de sucesso carrega `Cache-Control: s-maxage=86400,
   stale-while-revalidate=3600` (24h — analytics atualizam diariamente);
@@ -579,6 +696,74 @@ Semântica:
 - Não há API para favoritar uma build dentro do Deadlock: o cliente
   mostra o ID com botão de copiar e a instrução de pesquisar o ID no
   navegador de builds do herói dentro do jogo.
+
+### `op=hero-roster` / `op=hero-profile` / `op=hero-counters` / `op=hero-synergy` / `op=hero-max-first` / `op=hero-vs-items` — glossário por herói (aba "Deadlock")
+
+Os seis ops da aba "Deadlock" (entregue em 22/12/2026). Todos usam a
+janela da Season 2 (`min_unix_timestamp=1793908800`, 05/11/2026) e
+nenhum precisa de chave da Steam. Cache: `s-maxage=86400` no edge;
+o cliente guarda por herói (roster global) em localStorage
+(`monitor-steam:hero-roster`, `monitor-steam:hero-profile:<heroId>`,
+`monitor-steam:hero-counters:<heroId>`,
+`monitor-steam:hero-synergy:<heroId>`,
+`monitor-steam:hero-max-first:<heroId>`,
+`monitor-steam:hero-vs-items:<heroId>:<enemyId>`).
+
+```
+GET /api/deadlock?op=hero-roster
+GET /api/deadlock?op=hero-profile&heroId=69
+GET /api/deadlock?op=hero-counters&heroId=69
+GET /api/deadlock?op=hero-synergy&heroId=69
+GET /api/deadlock?op=hero-max-first&heroId=69
+GET /api/deadlock?op=hero-vs-items&heroId=69&enemyId=76
+```
+
+- `hero-roster` — os 44 heróis jogáveis (`player_selectable`), com
+  papel (`heroType`: mystic/brawler/assassin/marksman/healer),
+  dificuldade (`complexity` 1–4), tags, arma (`gunTag`), arte e, da
+  janela: `matches`, `wins`, `winRate`, `pickRate` (= `matches /
+  bucket_matches_since_first_day × 12`), `kda`, médias por partida
+  (`avgKills`/`avgDeaths`/`avgAssists`), `accuracy` e `banRate` (de
+  `hero-ban-stats`; `null` quando sem dados de ban). Fontes:
+  `hero-stats` + `hero-ban-stats` + `assets/heroes` (1 chamada cada).
+  `totalMatches` = soma das partidas dos 44 heróis na janela.
+- `hero-profile` — identidade do herói: `complexity`, `heroType`,
+  `tags`, `gunTag`, `gender`, `colorHex`, `lore` (texto puro), arte,
+  stats base (`startingStats`: vida, velocidade, sprint, stamina,
+  dano corpo a corpo, regen) e ganho por nível (`levelUp`), e as 4
+  habilidades em ordem (`abilities`: nome, ícone, `startTrained`,
+  `description` + `tier2`/`tier3`, `properties` filtradas para
+  cooldown/duração/alcance/cargas — valores 0 omitidos, cargas só
+  quando > 1). Fontes: `assets/heroes/{id}` +
+  `assets/items/by-hero-id/{id}`. **As descrições vêm com HTML/SVG
+  inline da API e são sanitizadas para texto puro no servidor** —
+  o cliente nunca renderiza HTML delas.
+- `hero-counters` — 5 piores (`worst`, menor win rate) e 5 melhores
+  (`best`) confrontos do herói, cada um com `enemyHeroId`, `winRate`,
+  `matches`, `kda` e `enemyKda` no confronto e `soulDiffPerMatch`
+  (diferença média de patrimônio por partida). Fonte:
+  `hero-counter-stats` (matriz 44×43, 1 chamada — o endpoint ignora
+  `hero_id`, o filtro é no proxy; só entram confrontos com ≥ 1000
+  partidas). Nomes/ícones dos inimigos **não** vêm aqui: o cliente
+  resolve pelo roster já carregado.
+- `hero-synergy` — top 5 duplas do mesmo time (`topDuos`:
+  `otherHeroId`, `winRate`, `matches`). Fonte: `hero-synergy-stats`
+  (946 pares, 1 chamada, filtro no proxy, ≥ 1000 partidas).
+- `hero-max-first` — qual habilidade os jogadores maxam primeiro
+  (`first`: `abilityId`, nome, ícone, `matches`, `winRate`, `players`,
+  ordenado por partidas) + `unmaxed` (partidas sem nenhuma habilidade
+  maxada primeiro). Fonte: `ability-max-first-stats?hero_id=X`
+  (433 bytes); nomes via `assets/items/by-hero-id/{id}`.
+- `hero-vs-items` — top 8 itens comprados com o herói nas partidas
+  contra um inimigo específico (`items`: nome, categoria, tier, ícone,
+  `matches`, `winRate`, `avgBuyTimeS`). Fonte: `item-stats` com
+  `enemy_hero_ids=Y` (+ `same_lane_filter` não usado na v1). Sem
+  `pickRate`: o denominador (partidas do herói contra esse inimigo)
+  não vem nesse endpoint — a UI mostra partidas + win rate.
+- 429 do upstream: o proxy tenta 1 retry após o `Retry-After` (1s)
+  antes de falhar; o cliente cai para o cache local.
+- Sem dados: `available: false` + `error`, HTTP 200. `enemyId` igual
+  a `heroId` em `hero-vs-items` → `400 invalid_hero_id`.
 
 ### `op=sounds` — falas do card animado de partida
 
@@ -645,6 +830,57 @@ Semântica:
 
 ---
 
+## `POST /api/auth` — login com aprovação do administrador
+
+Desde 23/12/2026 o app inteiro fica atrás do login (decisão completa em
+`docs/AUTH-ARCHITECTURE.md`). Armazenamento: Redis Upstash via Marketplace
+da Vercel (variáveis `KV_REST_API_URL` / `KV_REST_API_TOKEN`); sem ele,
+**qualquer op responde `503 auth_not_configured`** e ninguém entra.
+Senhas com scrypt no servidor (nunca em texto claro, nunca no cliente);
+sessões por token opaco em cookie `HttpOnly; Secure; SameSite=Lax` com
+TTL de 30 dias. Sem JWT, sem `AUTH_SECRET`. A chave da Steam **nunca**
+vai para o servidor — `sync-profiles` guarda só `{id, name, steamId}`.
+
+`Content-Type: application/json`. Corpo: `{ "op": "...", ... }`. Mesmo
+envelope de erro dos outros endpoints. Método ≠ POST → `405
+method_not_allowed`; corpo não-JSON → `400 invalid_body`.
+
+| `op` | Acesso | Request | Response |
+| --- | --- | --- | --- |
+| `register` | público (rate limit 5/h por IP) | `{ name, email, password, steamId? }` | `201 { user }` — a primeira conta vira `admin` aprovada; as demais nascem `pending`. **Cadastro NÃO loga sozinho.** E-mail duplicado → `409 email_taken`; validação → `400 invalid_name` / `invalid_email` / `invalid_password` / `invalid_steamid` |
+| `login` | público (rate limit 10/15min por IP, 5/15min por e-mail) | `{ email, password }` | `200 { user }` + `Set-Cookie: ms_session=…`. E-mail inexistente ou senha errada → `401 invalid_credentials` (a mesma nos dois casos); pendente → `403 account_pending`; rejeitada → `403 account_rejected` |
+| `logout` | com sessão | `{}` | `200 { ok: true }` + cookie limpo; sem sessão → `401 not_authenticated` (limpa o cookie mesmo assim) |
+| `me` | com sessão aprovada | `{}` | `200 { user, profiles, activeId }` — perfis sincronizados do servidor (vazio/`null` sem sync prévio) |
+| `sync-profiles` | com sessão aprovada | `{ profiles: [{ id, name, steamId }], activeId }` | `200 { profiles, activeId }` — até 20 perfis, ids únicos, `activeId` um dos ids ou `null`; qualquer `apiKey` no request é descartada; fora das regras → `400 invalid_profiles` |
+| `list-users` | só admin | `{}` | `200 { users: [{ ...PublicUser, profiles, profilesUpdatedAt }] }` — ordenado por `createdAt` crescente |
+| `approve` / `reject` | só admin | `{ userId }` | `200 { user }` — aprovar é idempotente; rejeitar não apaga (a conta fica `rejected` e pode ser aprovada depois); admin não pode rejeitar a si mesmo → `400 cannot_reject_self`; inexistente → `404 user_not_found` |
+| `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin → `400 last_admin` |
+
+Erros próprios do auth (além dos da tabela geral): `401
+not_authenticated` (sem cookie ou sessão expirada), `403
+account_pending` / `account_rejected`, `403 forbidden` (não-admin em
+op de admin), `429 too_many_attempts`, `503 auth_not_configured`.
+
+**Portão nas APIs existentes:** `POST /api/steam` e `GET /api/deadlock`
+exigem sessão válida e conta aprovada (`requireSession()` no topo de
+cada handler, antes de qualquer `op`) — sem cookie → `401
+not_authenticated`; conta pendente/rejeitada → `403`; sem o Redis →
+`503 auth_not_configured`. Consequência: verificações ao vivo por `curl`
+nesses endpoints precisam de um cookie de sessão (login no navegador →
+copiar o cookie). `POST /api/auth` é a única API pública.
+
+**Cliente:** `client/src/auth.ts` (`authMe`, `authLogin`,
+`authRegister`, `authLogout`, `authSyncProfiles`, `authListUsers`,
+`authApprove`, `authReject`, `authSetRole`, `parseSteamIdInput`) e
+`client/src/AuthViews.tsx` (telas de login/cadastro/aguardando +
+painel do admin). O `App.tsx` faz o boot por `me`, o merge dos perfis
+locais com os do servidor por `steamId` (nome do servidor vence,
+`apiKey` local é mantida) e o sync a cada mudança de perfil
+(falha aberta, com aviso discreto). O glossário de Deadlock saiu da
+tela de chave da Steam e vive só dentro do app logado (aba Deadlock).
+Sem recuperação de senha na v1: quem esquecer, o admin rejeita a conta
+e a pessoa se cadastra de novo.
+
 ## `client/src/api.ts` — o que o agente do cliente precisa saber
 
 Funções (mesmos nomes do cliente antigo):
@@ -656,15 +892,22 @@ Funções (mesmos nomes do cliente antigo):
 | `getDeadlockStats({ steamId })` | `GET /api/deadlock?op=stats` | sem chave |
 | `getHeroMeta({ heroId })` | `GET /api/deadlock?op=hero-meta` | sem chave |
 | `getBuildDetail({ heroId, buildId })` | `GET /api/deadlock?op=build-detail` | sem chave |
+| `getHeroRoster()` | `GET /api/deadlock?op=hero-roster` | sem chave — glossário |
+| `getHeroProfile({ heroId })` | `GET /api/deadlock?op=hero-profile` | sem chave — glossário |
+| `getHeroCounters({ heroId })` | `GET /api/deadlock?op=hero-counters` | sem chave — glossário |
+| `getHeroSynergy({ heroId })` | `GET /api/deadlock?op=hero-synergy` | sem chave — glossário |
+| `getHeroMaxFirst({ heroId })` | `GET /api/deadlock?op=hero-max-first` | sem chave — glossário |
+| `getHeroVsItems({ heroId, enemyHeroId })` | `GET /api/deadlock?op=hero-vs-items` | sem chave — glossário |
 | `getMatchCardSounds({ steamId?, matchId, heroId, team, variant? })` | `GET /api/deadlock?op=sounds` | `steamId` é aceito por compatibilidade de assinatura e **não é enviado** |
 | `getAchievements({ steamId, appid, apiKey? })` | `POST /api/steam` `op: "achievements"` | mesclar `unlocked`/`total` no jogo |
 | `getAchievementsHub({ steamId, appids, apiKey? })` | `POST /api/steam` `op: "achievements-hub"` | hub "Caça-conquistas": dados completos de conquistas de até 20 jogos; cliente guarda em `localStorage` (ver abaixo) |
+| `getFriends({ steamId, apiKey? })` | `POST /api/steam` `op: "friends"` | lista de amigos para o seletor da aba Comparar (Frente 2, 23/12/2026) |
 | `resolveProfile({ input, apiKey? })` | `POST /api/steam` `op: "resolve"` | link / SteamID64 / vanity |
 
 Também exportados: tipos `DashboardResponse` (= `Dashboard`), `Game`,
 `Profile`, `DeadlockStats`, `DeadlockHero`, `DeadlockItem`,
 `DeadlockMatch`, `MatchCardSounds`, `AchievementsResponse`,
-`ResolveResponse`, `ApiError` (com `status` e `code`), `setApiBase(url)`,
+`SteamFriend`, `FriendsResponse`, `ResolveResponse`, `ApiError` (com `status` e `code`), `setApiBase(url)`,
 `steamArtFallbacks(appid)`, `steamIdToAccountId(steamId)`,
 `recordDailySnapshot(dashboard)` / `loadDailySnapshots()` (ver seção
 `snapshots`/`daily` acima) e a constante `DAILY_SNAPSHOTS_KEY`.

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useQueries, type Query } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueries, useQuery, type Query } from "@tanstack/react-query";
 import {
   ApiError,
   getDashboard,
   getDeadlockStats,
+  getFriends,
   loadCachedDeadlockStats,
   saveCachedDeadlockStats,
   type Dashboard,
   type DeadlockStats,
+  type SteamFriend,
 } from "./api";
 import type { SteamUser } from "./App";
 import { formatHours, formatHoursLong, formatKda, formatPct } from "./format";
@@ -194,11 +196,14 @@ function FormSequence({ results }: { results: boolean[] }) {
 
 export function CompareView({
   users,
+  activeUser,
   onOpenProfiles,
   onClose,
   setNotice,
 }: {
   users: SteamUser[];
+  /** The profile whose Steam friends list feeds the friends selector. */
+  activeUser: SteamUser;
   onOpenProfiles: () => void;
   onClose: () => void;
   setNotice: (text: string) => void;
@@ -213,16 +218,60 @@ export function CompareView({
       .map((u) => u.id);
   });
 
-  // A removed profile leaves the selection on its own.
+  // Friends of the active profile, as comparable columns: the same
+  // dashboard/deadlock queries run per friend, with the active profile's
+  // key (a friend's public library is readable with any valid key). They
+  // are NOT saved profiles — they live only in this view, and a friend
+  // who is already a saved profile is not listed twice.
+  const friendsQuery = useQuery({
+    queryKey: ["friends", activeUser.steamId, Boolean(activeUser.apiKey)],
+    queryFn: () =>
+      getFriends({ steamId: activeUser.steamId, apiKey: activeUser.apiKey }),
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { friendUsers, friendBySteamId } = useMemo(() => {
+    const list = (friendsQuery.data?.friends ?? []).filter(
+      (f) => !users.some((u) => u.steamId === f.steamid),
+    );
+    return {
+      friendUsers: list.map(
+        (f): SteamUser => ({
+          id: `friend:${f.steamid}`,
+          name: f.name,
+          steamId: f.steamid,
+          apiKey: activeUser.apiKey,
+        }),
+      ),
+      friendBySteamId: new Map<string, SteamFriend>(list.map((f) => [f.steamid, f])),
+    };
+  }, [friendsQuery.data, users, activeUser.apiKey]);
+
+  /** Saved profiles + friends, in selection order (friends after saved). */
+  const comparableUsers = useMemo(
+    () => [...users, ...friendUsers],
+    [users, friendUsers],
+  );
+
+  const [friendSearch, setFriendSearch] = useState("");
+  const visibleFriends = useMemo(() => {
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return friendUsers;
+    return friendUsers.filter((u) => u.name.toLowerCase().includes(q));
+  }, [friendUsers, friendSearch]);
+
+  // A removed profile (or a friends list that changed) leaves the selection on its own.
   useEffect(() => {
     setSelectedIds((prev) => {
-      const pruned = prev.filter((id) => users.some((u) => u.id === id));
+      const pruned = prev.filter((id) => comparableUsers.some((u) => u.id === id));
       return pruned.length === prev.length ? prev : pruned;
     });
-  }, [users]);
+  }, [comparableUsers]);
 
   const selectedUsers = selectedIds
-    .map((id) => users.find((u) => u.id === id))
+    .map((id) => comparableUsers.find((u) => u.id === id))
     .filter((u): u is SteamUser => Boolean(u));
 
   const steamQueries = useQueries({
@@ -282,6 +331,16 @@ export function CompareView({
   const steamCells = steamQueries.map((q) => steamCellFor(q));
   const deadlockCells = deadlockQueries.map((q) => deadlockCellFor(q));
 
+  /** What a Steam column shows when the library isn't readable — for a
+   * friend, say so in the friend's own terms (visibility from the list). */
+  function steamPrivateText(user: SteamUser | undefined, fallback: string): string {
+    const f = user ? friendBySteamId.get(user.steamId) : undefined;
+    if (!f) return fallback;
+    if (f.visibility === "private") return "Perfil privado.";
+    if (f.visibility === "friends-only") return "Perfil só para amigos.";
+    return "Biblioteca não pública.";
+  }
+
   const steamValue = (cell: SteamCell, pick: (ok: Extract<SteamCell, { kind: "ok" }>) => number | null): number | null =>
     cell.kind === "ok" ? pick(cell) : null;
 
@@ -291,7 +350,7 @@ export function CompareView({
         <button
           type="button"
           onClick={onClose}
-          className="text-sm font-extrabold text-[var(--accent)]"
+          className="text-sm font-extrabold text-[var(--accent)] hover:underline"
         >
           ‹ Voltar ao monitor
         </button>
@@ -320,10 +379,10 @@ export function CompareView({
                 type="button"
                 onClick={() => toggleUser(u.id)}
                 aria-pressed={active}
-                className={`rounded-full px-4 py-2.5 text-sm font-extrabold ${
+                className={`rounded-full px-4 py-2.5 text-sm font-extrabold transition-colors ${
                   active
                     ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "bg-[var(--surface-2)] text-[var(--text)]"
+                    : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
                 }`}
               >
                 {u.name}
@@ -333,15 +392,117 @@ export function CompareView({
           <button
             type="button"
             onClick={onOpenProfiles}
-            className="rounded-full bg-[var(--surface-2)] px-4 py-2.5 text-sm font-bold text-[var(--text)]"
+            className="rounded-full bg-[var(--surface-2)] px-4 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface)]"
           >
             + Adicionar perfil
           </button>
         </div>
-        {users.length < MIN_COMPARE && (
-          <p className="mt-3 text-sm text-[var(--dim)]">
-            Só há um perfil salvo — adiciona pelo menos mais um pra comparar.
+        {users.length < MIN_COMPARE &&
+          friendUsers.length === 0 &&
+          !friendsQuery.isPending && (
+            <p className="mt-3 text-sm text-[var(--dim)]">
+              Só há um perfil salvo — adiciona pelo menos mais um pra comparar, ou escolhe
+              um amigo da Steam abaixo.
+            </p>
+          )}
+      </section>
+
+      <section
+        aria-label="Meus amigos da Steam"
+        className="rounded-3xl bg-[var(--surface)] p-5"
+      >
+        <h2 className="text-sm font-extrabold text-[var(--text)]">Meus amigos da Steam</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">
+          Amigos de {activeUser.name} na Steam — escolhe até {MAX_COMPARE} perfis no total
+          (salvos + amigos) pra comparar na mesma tabela.
+        </p>
+        {friendsQuery.isPending ? (
+          <p className="mt-3 text-sm text-[var(--dim)]">Carregando seus amigos…</p>
+        ) : friendsQuery.error ? (
+          <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+            {friendsQuery.error instanceof ApiError &&
+            (friendsQuery.error.code === "missing_api_key" ||
+              friendsQuery.error.code === "invalid_api_key")
+              ? "Conecte a chave da Steam do perfil ativo pra ver seus amigos."
+              : friendsQuery.error instanceof Error
+                ? friendsQuery.error.message
+                : "Não consegui carregar seus amigos."}
           </p>
+        ) : friendUsers.length === 0 ? (
+          <p className="mt-3 text-sm text-[var(--dim)]">
+            Nenhum amigo na Steam pra comparar.
+          </p>
+        ) : (
+          <>
+            {friendUsers.length > 8 && (
+              <input
+                type="search"
+                value={friendSearch}
+                onChange={(e) => setFriendSearch(e.target.value)}
+                placeholder="Buscar amigo…"
+                aria-label="Buscar amigo"
+                className="mt-3 w-full max-w-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--dim)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              />
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {visibleFriends.map((u) => {
+                const f = friendBySteamId.get(u.steamId);
+                const active = selectedIds.includes(u.id);
+                const visibilityNote =
+                  f?.visibility === "private"
+                    ? "Perfil privado — a biblioteca dele não aparece na comparação"
+                    : f?.visibility === "friends-only"
+                      ? "Perfil só para amigos — a biblioteca pode não aparecer"
+                      : undefined;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => toggleUser(u.id)}
+                    aria-pressed={active}
+                    title={visibilityNote}
+                    className={`flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-extrabold transition-colors ${
+                      active
+                        ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
+                    }`}
+                  >
+                    {f?.avatar ? (
+                      <img
+                        src={f.avatar}
+                        alt=""
+                        className="h-7 w-7 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] font-mono text-sm font-bold text-[var(--dim)]">
+                        {u.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-40 truncate">{u.name}</span>
+                    {f && f.visibility !== "public" && f.visibility !== "unknown" && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${
+                          active
+                            ? "bg-black/15 text-[var(--on-accent)]"
+                            : "bg-[var(--surface)] text-[var(--dim)]"
+                        }`}
+                      >
+                        {f.visibility === "private" ? "privado" : "só amigos"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {visibleFriends.length === 0 && (
+              <p className="mt-3 text-sm text-[var(--dim)]">Nenhum amigo com esse nome.</p>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+              A biblioteca de um amigo só aparece se o perfil dele deixar: amigo com perfil
+              privado mostra &ldquo;perfil privado&rdquo; na tabela. O Deadlock dele compara
+              normalmente, pela API comunitária (pública, sem chave).
+            </p>
+          </>
         )}
       </section>
 
@@ -359,7 +520,12 @@ export function CompareView({
                 </th>
                 {selectedUsers.map((u, i) => {
                   const cell = steamCells[i];
-                  const avatarUrl = cell?.kind === "ok" ? cell.profile.avatarUrl : null;
+                  // A friend's avatar comes from the friends list, so a
+                  // private friend still shows name + avatar in the header.
+                  const avatarUrl =
+                    cell?.kind === "ok"
+                      ? cell.profile.avatarUrl
+                      : (friendBySteamId.get(u.steamId)?.avatar ?? null);
                   const name = cell?.kind === "ok" ? cell.profile.personaName : u.name;
                   return (
                     <th key={u.id} className="min-w-36 px-3 py-4 text-left align-top">
@@ -409,7 +575,9 @@ export function CompareView({
                         : "Conecte a chave deste perfil pra ver os dados da Steam."}
                     </InfoCell>
                   ) : cell.kind === "private" ? (
-                    <InfoCell key={i}>Perfil ou biblioteca não públicos.</InfoCell>
+                    <InfoCell key={i}>
+                      {steamPrivateText(selectedUsers[i], "Perfil ou biblioteca não públicos.")}
+                    </InfoCell>
                   ) : (
                     <InfoCell key={i}>{cell.message}</InfoCell>
                   ),
@@ -429,7 +597,9 @@ export function CompareView({
                   ) : cell.kind === "no-key" ? (
                     <InfoCell key={i}>Conecte a chave deste perfil.</InfoCell>
                   ) : cell.kind === "private" ? (
-                    <InfoCell key={i}>Biblioteca não pública.</InfoCell>
+                    <InfoCell key={i}>
+                      {steamPrivateText(selectedUsers[i], "Biblioteca não pública.")}
+                    </InfoCell>
                   ) : (
                     <InfoCell key={i}>{cell.message}</InfoCell>
                   ),
@@ -451,7 +621,9 @@ export function CompareView({
                   ) : cell.kind === "no-key" ? (
                     <InfoCell key={i}>Conecte a chave deste perfil.</InfoCell>
                   ) : cell.kind === "private" ? (
-                    <InfoCell key={i}>Biblioteca não pública.</InfoCell>
+                    <InfoCell key={i}>
+                      {steamPrivateText(selectedUsers[i], "Biblioteca não pública.")}
+                    </InfoCell>
                   ) : (
                     <InfoCell key={i}>{cell.message}</InfoCell>
                   ),
@@ -479,7 +651,9 @@ export function CompareView({
                   ) : cell.kind === "no-key" ? (
                     <InfoCell key={i}>Conecte a chave deste perfil.</InfoCell>
                   ) : cell.kind === "private" ? (
-                    <InfoCell key={i}>Biblioteca não pública.</InfoCell>
+                    <InfoCell key={i}>
+                      {steamPrivateText(selectedUsers[i], "Biblioteca não pública.")}
+                    </InfoCell>
                   ) : (
                     <InfoCell key={i}>{cell.message}</InfoCell>
                   ),
@@ -499,7 +673,9 @@ export function CompareView({
                   ) : cell.kind === "no-key" ? (
                     <InfoCell key={i}>Conecte a chave deste perfil.</InfoCell>
                   ) : cell.kind === "private" ? (
-                    <InfoCell key={i}>Perfil não público.</InfoCell>
+                    <InfoCell key={i}>
+                      {steamPrivateText(selectedUsers[i], "Perfil não público.")}
+                    </InfoCell>
                   ) : (
                     <InfoCell key={i}>{cell.message}</InfoCell>
                   ),
@@ -633,9 +809,10 @@ export function CompareView({
 
       <p className="text-xs leading-relaxed text-[var(--dim)]">
         Os dados da Steam vêm da API oficial e precisam da chave de cada perfil (ou da chave
-        do servidor); sem ela, a coluna mostra como conectar. Os stats do Deadlock vêm da API
-        comunitária (deadlock-api.com) e não precisam de chave — cobrem só as partidas
-        registradas por lá.
+        do servidor); sem ela, a coluna mostra como conectar. Os amigos usam a chave do
+        perfil ativo — a biblioteca de um amigo com perfil privado ou só para amigos pode não
+        aparecer. Os stats do Deadlock vêm da API comunitária (deadlock-api.com) e não
+        precisam de chave — cobrem só as partidas registradas por lá.
       </p>
     </div>
   );

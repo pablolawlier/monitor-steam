@@ -9,12 +9,30 @@ import {
   resolveProfile,
   type DashboardSnapshot,
 } from "./api";
+import {
+  authLogout,
+  authMe,
+  authSyncProfiles,
+  type PublicUser,
+  type SteamProfileRef,
+} from "./auth";
+import {
+  AdminPanel,
+  LoginScreen,
+  NotConfiguredScreen,
+  PendingScreen,
+  RegisterScreen,
+  RegisteredScreen,
+  RejectedScreen,
+} from "./AuthViews";
 import { featuredGame, formatDate, type Game } from "./format";
-import { formatClock, Icon, ICONS, Modal } from "./ui";
+import { formatClock, Icon, ICONS, Modal, SteamMark } from "./ui";
 import { DeadlockSection, MonitorTab, useDeadlockStats } from "./DeadlockViews";
+import { DeadlockGlossary } from "./DeadlockGlossary";
 import { CardTab, GameDetail, LibraryTab } from "./CardLibraryTabs";
 import { CompareView } from "./CompareView";
 import { AchievementHub } from "./AchievementHub";
+import { AchievementsCompare } from "./AchievementsCompare";
 
 // ---------------------------------------------------------------------------
 // Multi-user (localStorage): each user keeps their own Steam id + optional
@@ -72,7 +90,7 @@ function newUserId(): string {
     : `u-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-type Tab = "monitor" | "card" | "biblioteca" | "conquistas";
+type Tab = "monitor" | "card" | "biblioteca" | "conquistas" | "deadlock";
 
 // ---------------------------------------------------------------------------
 // Profiles (multi-user): add / switch / remove Steam users
@@ -195,14 +213,14 @@ function AddProfileForm({
         da Steam.
       </p>
       {error && (
-        <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-500">
+        <p role="alert" className="rounded-xl bg-[var(--red)]/15 px-4 py-3 text-sm font-semibold text-[var(--red)]">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] disabled:opacity-60"
+        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
       >
         {busy ? "Adicionando perfil…" : "Adicionar perfil"}
       </button>
@@ -267,7 +285,7 @@ function ProfilesModal({
                     type="button"
                     onClick={() => onRemove(u.id)}
                     aria-label={`Remover ${u.name}`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)]"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)]"
                   >
                     <Icon path={ICONS.x} className="h-4 w-4" />
                   </button>
@@ -301,15 +319,27 @@ function TopBar({
   activeUserId,
   onSelectUser,
   onOpenProfiles,
+  authUser,
+  onLogout,
+  onOpenAdmin,
 }: {
   users: SteamUser[];
   activeUserId: string;
   onSelectUser: (id: string) => void;
   onOpenProfiles: () => void;
+  authUser: PublicUser | null;
+  onLogout: () => void;
+  onOpenAdmin: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <p className="shrink-0 font-mono text-sm font-black uppercase tracking-[0.2em] text-[var(--accent)]">
+    <div className="flex items-center gap-3">
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
+        aria-hidden="true"
+      >
+        <SteamMark className="h-5 w-5" />
+      </span>
+      <p className="hidden shrink-0 font-mono text-sm font-black uppercase tracking-[0.2em] text-[var(--accent)] min-[400px]:block">
         Monitor Steam
       </p>
       <label htmlFor="active-user" className="sr-only">
@@ -320,7 +350,7 @@ function TopBar({
         value={activeUserId}
         onChange={(e) => onSelectUser(e.target.value)}
         aria-label="Perfil Steam ativo"
-        className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-bold text-[var(--text)]"
+        className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-bold text-[var(--text)] outline-none focus:border-[var(--accent)]"
       >
         {users.map((u) => (
           <option key={u.id} value={u.id}>
@@ -331,10 +361,61 @@ function TopBar({
       <button
         type="button"
         onClick={onOpenProfiles}
-        className="shrink-0 rounded-xl bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold text-[var(--text)]"
+        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--surface-2)]"
       >
         Perfis
+        <Icon path={ICONS.chevronDown} className="h-4 w-4 text-[var(--dim)]" />
       </button>
+      {authUser?.role === "admin" && (
+        <button
+          type="button"
+          onClick={onOpenAdmin}
+          className="shrink-0 rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          Usuários
+        </button>
+      )}
+      {authUser && (
+        <button
+          type="button"
+          onClick={onLogout}
+          title={`Sair da conta ${authUser.email}`}
+          className="shrink-0 rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          Sair
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Page shell — full-bleed page (no outer container): every screen sits
+// directly on the page background, with a subtle fixed Steam watermark
+// behind it. The watermark uses the theme text color at very low opacity,
+// so it reads as a dark mark in the light theme and a light mark in dark.
+// ---------------------------------------------------------------------------
+
+function SteamWatermark() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+      <SteamMark className="absolute -right-24 -top-24 h-[420px] w-[420px] text-[var(--text)] opacity-[0.05]" />
+      <SteamMark className="absolute -bottom-32 -left-32 h-[480px] w-[480px] text-[var(--text)] opacity-[0.04]" />
+    </div>
+  );
+}
+
+function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="relative min-h-screen overflow-x-clip bg-[var(--bg)]">
+      <SteamWatermark />
+      <main
+        className={`relative mx-auto w-full px-4 pt-4 sm:px-6 ${
+          wide ? "max-w-5xl pb-24" : "max-w-xl pb-10"
+        }`}
+      >
+        {children}
+      </main>
     </div>
   );
 }
@@ -387,13 +468,13 @@ function ApiKeyForm({
         </p>
       </div>
       {error && (
-        <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-500">
+        <p role="alert" className="rounded-xl bg-[var(--red)]/15 px-4 py-3 text-sm font-semibold text-[var(--red)]">
           {error}
         </p>
       )}
       <button
         type="submit"
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)]"
+        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
       >
         Salvar chave e conectar
       </button>
@@ -426,9 +507,8 @@ function KeyNeededScreen({
   const deadlock = useDeadlockStats(true, user.steamId);
   const invalid = error instanceof ApiError && error.code === "invalid_api_key";
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
-        {topBar}
+    <Shell>
+      {topBar}
         <h1 className="mt-6 text-2xl font-black leading-tight text-[var(--text)]">
           {invalid ? "Chave da Steam inválida" : "Falta a chave da API da Steam"}
         </h1>
@@ -443,19 +523,20 @@ function KeyNeededScreen({
         <p className="mt-4 text-sm text-[var(--dim)]">
           Depois de conectar a chave, aparecem as abas Monitor, Card, Biblioteca e
           Conquistas — o card precisa dos jogos e das horas da Steam pra ser gerado.
-          Comparar perfis já funciona sem chave pros stats de Deadlock.
+          Comparar perfis já funciona com os stats de Deadlock, e o glossário de
+          Deadlock fica na aba Deadlock, dentro do app.
         </p>
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 w-full rounded-xl bg-[var(--surface)] px-5 py-3 font-extrabold text-[var(--text)]"
+          className="mt-4 w-full rounded-xl bg-[var(--surface)] px-5 py-3 font-extrabold text-[var(--text)] hover:bg-[var(--surface-2)]"
         >
           Tentar de novo
         </button>
         <button
           type="button"
           onClick={onOpenCompare}
-          className="mt-2 w-full rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+          className="mt-2 w-full rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)] hover:brightness-110"
         >
           Comparar perfis
         </button>
@@ -472,8 +553,7 @@ function KeyNeededScreen({
             setNotice={setNotice}
           />
         </section>
-      </main>
-    </div>
+    </Shell>
   );
 }
 
@@ -491,6 +571,13 @@ export function App() {
   const [selectedAppid, setSelectedAppid] = useState<number | null>(null);
   const [detailAppid, setDetailAppid] = useState<number | null>(null);
   const [profilesOpen, setProfilesOpen] = useState(false);
+  // Portão de login (Frente 2 — docs/AUTH-ARCHITECTURE.md, seções 5–6).
+  type AuthStatus = "loading" | "authed" | "unauth" | "pending" | "rejected" | "not-configured";
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [authUser, setAuthUser] = useState<PublicUser | null>(null);
+  const [authView, setAuthView] = useState<"login" | "register" | "registered">("login");
+  const [registeredUser, setRegisteredUser] = useState<PublicUser | null>(null);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [snapshots, setSnapshots] = useState<DashboardSnapshot[]>(() =>
     loadDailySnapshots(activeUser.steamId),
@@ -522,6 +609,8 @@ export function App() {
   const dashboardQuery = useQuery({
     queryKey: ["dashboard", activeUser.steamId],
     queryFn: () => getDashboard({ steamId: activeUser.steamId, apiKey: activeUser.apiKey }),
+    // Sem login não há o que buscar: /api/steam agora exige sessão.
+    enabled: authStatus === "authed",
     // Poll only once the dashboard loads: with no key the query errors,
     // and React Query resets an empty query to 'pending' on every
     // background refetch — which used to flash the full-screen loading
@@ -549,6 +638,9 @@ export function App() {
       activeUserId={activeUser.id}
       onSelectUser={setActiveUserId}
       onOpenProfiles={() => setProfilesOpen(true)}
+      authUser={authUser}
+      onLogout={() => void handleLogout()}
+      onOpenAdmin={() => setAdminOpen(true)}
     />
   );
 
@@ -574,6 +666,105 @@ export function App() {
     const timer = setTimeout(() => setNotice(""), 6000);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  // --- Portão de login (Frente 2 — docs/AUTH-ARCHITECTURE.md, seções 5–6):
+  // nada do app renderiza antes de `me` com sucesso. ----------------------
+  /** Junta os perfis do servidor com os locais, por steamId (doc, seção 5):
+   *  só no servidor → entra (sem apiKey); só no local → fica; nos dois →
+   *  o nome do servidor vence e a apiKey local é mantida. */
+  function mergeServerProfiles(
+    serverProfiles: SteamProfileRef[],
+    serverActiveId: string | null,
+    local: SteamUser[],
+    localActiveId: string,
+  ): { users: SteamUser[]; activeId: string } {
+    const merged = local.map((u) => ({ ...u }));
+    for (const sp of serverProfiles) {
+      const existing = merged.find((u) => u.steamId === sp.steamId);
+      if (existing) {
+        if (existing.name !== sp.name) existing.name = sp.name;
+      } else {
+        merged.push({ id: sp.id, name: sp.name, steamId: sp.steamId });
+      }
+    }
+    const activeId =
+      serverActiveId && merged.some((u) => u.id === serverActiveId)
+        ? serverActiveId
+        : localActiveId;
+    return { users: merged, activeId };
+  }
+
+  /** Busca `me`, faz o merge dos perfis e marca o usuário como logado.
+   *  Devolve false quando não há sessão válida (e ajusta a tela). */
+  async function refreshMe(): Promise<boolean> {
+    try {
+      const me = await authMe();
+      const merged = mergeServerProfiles(me.profiles, me.activeId, users, activeUserId);
+      setUsers(merged.users);
+      setActiveUserId(merged.activeId);
+      setAuthUser(me.user);
+      setAuthStatus("authed");
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) {
+          setAuthStatus("unauth");
+          return false;
+        }
+        if (e.status === 403 && e.code === "account_pending") {
+          setAuthStatus("pending");
+          return false;
+        }
+        if (e.status === 403 && e.code === "account_rejected") {
+          setAuthStatus("rejected");
+          return false;
+        }
+        if (e.status === 503 && e.code === "auth_not_configured") {
+          setAuthStatus("not-configured");
+          return false;
+        }
+      }
+      setNotice("Não consegui verificar o login agora — tenta recarregar a página.");
+      setAuthStatus("unauth");
+      return false;
+    }
+  }
+
+  // Boot: quem está logado? (só uma vez; o login chama refreshMe() de novo)
+  const bootDoneRef = useRef(false);
+  useEffect(() => {
+    if (bootDoneRef.current) return;
+    bootDoneRef.current = true;
+    void refreshMe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Espelha os perfis locais no servidor quando logado (doc, seção 5):
+  // roda depois do merge inicial e a cada mudança de perfil
+  // (adicionar/remover/renomear/trocar o ativo). Falha aberta: se o sync
+  // falhar, o app continua com o cache local e avisa discretamente.
+  const syncWarnedRef = useRef(false);
+  useEffect(() => {
+    if (authStatus !== "authed") return;
+    const refs = users.map(({ id, name, steamId }) => ({ id, name, steamId }));
+    authSyncProfiles(refs, activeUserId).catch(() => {
+      if (!syncWarnedRef.current) {
+        syncWarnedRef.current = true;
+        setNotice("Não consegui sincronizar os perfis com o servidor — eles continuam salvos neste navegador.");
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus, users, activeUserId]);
+
+  async function handleLogout() {
+    await authLogout().catch(() => undefined);
+    queryClient.clear();
+    setAuthUser(null);
+    setAdminOpen(false);
+    setCompareOpen(false);
+    setAuthView("login");
+    setAuthStatus("unauth");
+  }
 
   const refresh = useMutation({
     mutationFn: () =>
@@ -631,18 +822,69 @@ export function App() {
     </div>
   ) : null;
 
-  if (compareOpen) {
+  // --- Portão de login: nada do app (nem o glossário) renderiza antes
+  // de `me` com sucesso. ---------------------------------------------------
+  if (authStatus === "loading") {
     return (
-      <div className="min-h-screen bg-[var(--bg)]">
-        <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-6">
+      <Shell>
+        <p className="mt-16 text-center text-[var(--dim)]">Verificando o login…</p>
+      </Shell>
+    );
+  }
+
+  if (authStatus === "not-configured") {
+    return <NotConfiguredScreen />;
+  }
+
+  if (authStatus === "pending") {
+    return <PendingScreen onBackToLogin={() => setAuthStatus("unauth")} />;
+  }
+
+  if (authStatus === "rejected") {
+    return <RejectedScreen onBackToLogin={() => setAuthStatus("unauth")} />;
+  }
+
+  if (authStatus === "unauth") {
+    if (authView === "register") {
+      return (
+        <RegisterScreen
+          onRegistered={(user) => {
+            setRegisteredUser(user);
+            setAuthView("registered");
+          }}
+          onNotConfigured={() => setAuthStatus("not-configured")}
+          onShowLogin={() => setAuthView("login")}
+        />
+      );
+    }
+    if (authView === "registered" && registeredUser) {
+      return (
+        <RegisteredScreen user={registeredUser} onGoToLogin={() => setAuthView("login")} />
+      );
+    }
+    return (
+      <LoginScreen
+        onAuthed={() => void refreshMe()}
+        onPending={() => setAuthStatus("pending")}
+        onRejected={() => setAuthStatus("rejected")}
+        onNotConfigured={() => setAuthStatus("not-configured")}
+        onShowRegister={() => setAuthView("register")}
+      />
+    );
+  }
+
+  // Daqui para baixo, authStatus === "authed" e authUser !== null.
+  if (adminOpen && authUser) {
+    return (
+      <>
+        <Shell wide>
           {topBar}
-          <CompareView
-            users={users}
-            onOpenProfiles={() => setProfilesOpen(true)}
-            onClose={() => setCompareOpen(false)}
+          <AdminPanel
+            me={authUser}
+            onClose={() => setAdminOpen(false)}
             setNotice={setNotice}
           />
-        </main>
+        </Shell>
         {profilesOpen && (
           <ProfilesModal
             users={users}
@@ -655,21 +897,50 @@ export function App() {
           />
         )}
         {toast}
-      </div>
+      </>
+    );
+  }
+
+  if (compareOpen) {
+    return (
+      <>
+        <Shell wide>
+          {topBar}
+          <CompareView
+            users={users}
+            activeUser={activeUser}
+            onOpenProfiles={() => setProfilesOpen(true)}
+            onClose={() => setCompareOpen(false)}
+            setNotice={setNotice}
+          />
+        </Shell>
+        {profilesOpen && (
+          <ProfilesModal
+            users={users}
+            activeUserId={activeUser.id}
+            onSwitch={(id) => setActiveUserId(id)}
+            onRemove={removeUser}
+            onAdded={addUser}
+            onClose={() => setProfilesOpen(false)}
+            setNotice={setNotice}
+          />
+        )}
+        {toast}
+      </>
     );
   }
 
   if (dashboardQuery.isPending && !dashboardSettled) {
     return (
-      <div className="min-h-screen bg-[var(--bg)]">
-        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+      <>
+        <Shell>
           {topBar}
           <p className="mt-16 text-center text-[var(--dim)]">
             Carregando o perfil de {activeUser.name}…
           </p>
-        </main>
+        </Shell>
         {toast}
-      </div>
+      </>
     );
   }
 
@@ -706,8 +977,8 @@ export function App() {
       );
     }
     return (
-      <div className="min-h-screen bg-[var(--bg)]">
-        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+      <>
+        <Shell>
           {topBar}
           <h1 className="mt-16 text-center text-xl font-extrabold text-[var(--text)]">
             Não consegui carregar o monitor
@@ -718,20 +989,20 @@ export function App() {
           <button
             type="button"
             onClick={() => void dashboardQuery.refetch()}
-            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)] hover:brightness-110"
           >
             Tentar de novo
           </button>
-        </main>
+        </Shell>
         {toast}
-      </div>
+      </>
     );
   }
 
   if (!dashboard.profile) {
     return (
-      <div className="min-h-screen bg-[var(--bg)]">
-        <main className="mx-auto w-full max-w-xl px-4 pb-10 pt-4">
+      <>
+        <Shell>
           {topBar}
           <h1 className="mt-16 text-center text-xl font-extrabold text-[var(--text)]">
             Não consegui ler este perfil
@@ -743,11 +1014,11 @@ export function App() {
           <button
             type="button"
             onClick={() => setProfilesOpen(true)}
-            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)]"
+            className="mx-auto mt-5 block rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)] hover:brightness-110"
           >
             Trocar de perfil
           </button>
-        </main>
+        </Shell>
         {profilesOpen && (
           <ProfilesModal
             users={users}
@@ -760,7 +1031,7 @@ export function App() {
           />
         )}
         {toast}
-      </div>
+      </>
     );
   }
 
@@ -776,16 +1047,16 @@ export function App() {
     window.scrollTo({ top: 0 });
   }
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "monitor", label: "Monitor" },
-    { id: "card", label: "Card" },
-    { id: "biblioteca", label: "Biblioteca" },
-    { id: "conquistas", label: "Conquistas" },
+  const tabs: { id: Tab; label: string; icon: string }[] = [
+    { id: "monitor", label: "Monitor", icon: ICONS.chart },
+    { id: "card", label: "Card", icon: ICONS.card },
+    { id: "biblioteca", label: "Biblioteca", icon: ICONS.book },
+    { id: "conquistas", label: "Conquistas", icon: ICONS.trophy },
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-6">
+    <>
+      <Shell wide>
         {topBar}
         {/* Profile header */}
         <header className="mt-4 flex items-center gap-3">
@@ -801,7 +1072,7 @@ export function App() {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-black leading-tight text-[var(--text)]">
+            <h1 className="truncate text-2xl font-black leading-tight tracking-tight text-[var(--text)]">
               {profile.personaName}
             </h1>
             {(profile.country || profile.timeCreated) && (
@@ -820,7 +1091,7 @@ export function App() {
             onClick={() => refresh.mutate()}
             disabled={refresh.isPending}
             aria-label="Atualizar dados da Steam"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] disabled:opacity-60"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)] disabled:opacity-60"
           >
             <span className={refresh.isPending ? "animate-spin" : ""}>
               <Icon path={ICONS.refresh} />
@@ -830,7 +1101,7 @@ export function App() {
             type="button"
             onClick={() => setProfilesOpen(true)}
             aria-label="Perfis Steam"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)]"
           >
             <Icon path={ICONS.gear} />
           </button>
@@ -860,7 +1131,7 @@ export function App() {
         {dashboard.isPrivate && (
           <p
             role="alert"
-            className="mt-3 rounded-2xl bg-amber-500/15 px-4 py-3 text-sm font-semibold text-[var(--amber)]"
+            className="mt-3 rounded-2xl bg-[var(--amber)]/15 px-4 py-3 text-sm font-semibold text-[var(--amber)]"
           >
             Perfil ou biblioteca não públicos — a Steam não liberou os jogos e as horas deste
             perfil. Deixa o perfil e os &ldquo;Detalhes do jogo&rdquo; públicos nas
@@ -868,29 +1139,48 @@ export function App() {
           </p>
         )}
 
-        {/* Tabs */}
-        <nav aria-label="Seções do monitor" className="mt-5 grid grid-cols-5 gap-1 rounded-2xl bg-[var(--surface)] p-1">
+        {/* Tabs — 6 items: the 4 content tabs, Comparar (opens its own
+            full-screen view, not a tab) and Deadlock last. Deadlock sits
+            after Comparar so the established order never moves, and it
+            stays easy to find as the final item of the bar; the labels
+            are short enough that 6 columns still fit on mobile. */}
+        <nav aria-label="Seções do monitor" className="mt-5 grid grid-cols-6 gap-1 rounded-[20px] bg-[var(--surface)] p-1">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
               aria-pressed={tab === t.id}
-              className={`rounded-xl px-1 py-3 text-xs font-extrabold sm:px-3 sm:text-sm ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2.5 text-[11px] font-extrabold leading-tight sm:flex-row sm:gap-1.5 sm:px-3 sm:py-3 sm:text-sm ${
                 tab === t.id
                   ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                  : "text-[var(--dim)]"
+                  : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
               }`}
             >
-              {t.label}
+              <Icon path={t.icon} className="h-4 w-4 shrink-0" />
+              <span className="max-w-full truncate">{t.label}</span>
             </button>
           ))}
           <button
             type="button"
             onClick={() => setCompareOpen(true)}
-            className="rounded-xl px-1 py-3 text-xs font-extrabold text-[var(--dim)] sm:px-3 sm:text-sm"
+            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2.5 text-[11px] font-extrabold leading-tight text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] sm:flex-row sm:gap-1.5 sm:px-3 sm:py-3 sm:text-sm"
           >
-            Comparar
+            <Icon path={ICONS.scale} className="h-4 w-4 shrink-0" />
+            <span className="max-w-full truncate">Comparar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("deadlock")}
+            aria-pressed={tab === "deadlock"}
+            className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2.5 text-[11px] font-extrabold leading-tight sm:flex-row sm:gap-1.5 sm:px-3 sm:py-3 sm:text-sm ${
+              tab === "deadlock"
+                ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            }`}
+          >
+            <Icon path={ICONS.gamepad} className="h-4 w-4 shrink-0" />
+            <span className="max-w-full truncate">Deadlock</span>
           </button>
         </nav>
 
@@ -913,7 +1203,7 @@ export function App() {
                 apiKey={activeUser.apiKey}
               />
             ) : (
-              <p className="rounded-2xl bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
+              <p className="rounded-[20px] bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
                 Nenhum jogo na biblioteca pra gerar card ainda.
               </p>
             ))}
@@ -924,15 +1214,24 @@ export function App() {
             />
           )}
           {tab === "conquistas" && (
-            <AchievementHub
-              dashboard={dashboard}
-              steamId={activeUser.steamId}
-              apiKey={activeUser.apiKey}
-              setNotice={setNotice}
-            />
+            <>
+              <AchievementHub
+                dashboard={dashboard}
+                steamId={activeUser.steamId}
+                apiKey={activeUser.apiKey}
+                setNotice={setNotice}
+              />
+              <AchievementsCompare
+                users={users}
+                activeUser={activeUser}
+                onOpenProfiles={() => setProfilesOpen(true)}
+                setNotice={setNotice}
+              />
+            </>
           )}
+          {tab === "deadlock" && <DeadlockGlossary />}
         </div>
-      </main>
+      </Shell>
 
       {detailGame && (
         <GameDetail
@@ -957,6 +1256,6 @@ export function App() {
         />
       )}
       {toast}
-    </div>
+    </>
   );
 }

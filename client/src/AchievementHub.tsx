@@ -7,7 +7,9 @@ import {
   saveCachedAchievementsHub,
   type AchievementsHubResponse,
   type Dashboard,
+  type DashboardGame,
   type HubAchievement,
+  type HubGame,
 } from "./api";
 import { formatPct } from "./format";
 import { CapsuleThumb, Icon, ICONS, SectionTitle } from "./ui";
@@ -46,7 +48,7 @@ export function rarityPoints(globalPct: number | null): number {
 }
 
 /** 0,37% / 12,5% — duas casas quando é raro (< 1%), uma casa no resto. */
-function formatGlobalPct(pct: number): string {
+export function formatGlobalPct(pct: number): string {
   return `${pct.toLocaleString("pt-BR", {
     minimumFractionDigits: pct < 1 ? 2 : 1,
     maximumFractionDigits: 2,
@@ -98,16 +100,116 @@ function AchIcon({
   );
 }
 
-interface RarestEntry {
+export interface RarestEntry {
   achievement: HubAchievement;
   gameName: string;
   appid: number;
 }
 
-interface EasyEntry {
+export interface EasyEntry {
   achievement: HubAchievement;
   gameName: string;
   appid: number;
+}
+
+/** Um jogo do hub com o nome resolvido pela biblioteca (quando há) e o
+ * jogo correspondente do dashboard (para a arte). */
+export interface HubGameStats extends HubGame {
+  displayName: string;
+  game: DashboardGame | null;
+}
+
+export interface HubSummary {
+  covered: HubGameStats[];
+  noData: HubGameStats[];
+  totalUnlocked: number;
+  totalAchievements: number;
+  overallPct: number;
+  /** Jogos pedidos ao servidor (cobertura: covered.length de requested). */
+  requested: number;
+  perfect: HubGameStats[];
+  almost: (HubGameStats & { pct: number; missing: number })[];
+  rarest: RarestEntry | null;
+  easyNext: EasyEntry[];
+  rarityPointsTotal: number;
+}
+
+/**
+ * Deriva o resumo do hub a partir da resposta do servidor + a biblioteca
+ * do perfil — as mesmas fórmulas do hub individual, compartilhadas com a
+ * comparação de conquistas (`AchievementsCompare.tsx`). Não inventa nada:
+ * só jogos cobertos (`!error && total > 0`) entram nas contas; sem jogos
+ * cobertos, `overallPct` é 0 mas o valor comparável é `null` (ver a
+ * comparação — 0% sem dados não é 0% com dados).
+ */
+export function deriveHubSummary(
+  hub: AchievementsHubResponse,
+  dashboardGames: DashboardGame[],
+): HubSummary {
+  // Nome e arte da biblioteca: o hub devolve "App {appid}" quando o jogo
+  // não tem dados de conquistas (o schema falha junto); a biblioteca já
+  // tem o nome certo de todos os jogos analisados — os candidatos do hub
+  // saem dela. O servidor também resolve o nome via appdetails nas
+  // respostas novas; este fallback cobre o cache antigo.
+  const dashboardByAppid = new Map(dashboardGames.map((g) => [g.appid, g] as const));
+  const withNames: HubGameStats[] = hub.games.map((g) => ({
+    ...g,
+    displayName: dashboardByAppid.get(g.appid)?.name ?? g.name,
+    game: dashboardByAppid.get(g.appid) ?? null,
+  }));
+  const covered = withNames.filter((g) => !g.error && g.total > 0);
+  const noData = withNames.filter((g) => g.error || g.total === 0);
+  const totalUnlocked = covered.reduce((sum, g) => sum + g.unlocked, 0);
+  const totalAchievements = covered.reduce((sum, g) => sum + g.total, 0);
+  const overallPct = totalAchievements > 0 ? (totalUnlocked / totalAchievements) * 100 : 0;
+
+  const perfect = covered.filter((g) => g.unlocked === g.total);
+
+  const almost = covered
+    .map((g) => ({
+      ...g,
+      pct: (g.unlocked / g.total) * 100,
+      missing: g.total - g.unlocked,
+    }))
+    .filter((g) => g.pct >= ALMOST_MIN_PCT && g.pct < 100)
+    .sort((a, b) => a.missing - b.missing || b.pct - a.pct);
+
+  let rarest: RarestEntry | null = null;
+  let rarityPointsTotal = 0;
+  for (const g of covered) {
+    for (const a of g.achievements) {
+      if (!a.achieved) continue;
+      rarityPointsTotal += rarityPoints(a.globalPct);
+      if (a.globalPct !== null && (!rarest || a.globalPct < rarest.achievement.globalPct!)) {
+        rarest = { achievement: a, gameName: g.displayName, appid: g.appid };
+      }
+    }
+  }
+
+  const almostAppids = new Set(almost.map((g) => g.appid));
+  const easyNext: EasyEntry[] = covered
+    .filter((g) => almostAppids.has(g.appid))
+    .flatMap((g) =>
+      g.achievements
+        .filter((a) => !a.achieved && a.globalPct !== null)
+        .map((a) => ({ achievement: a, gameName: g.displayName, appid: g.appid })),
+    )
+    .sort((a, b) => (b.achievement.globalPct ?? 0) - (a.achievement.globalPct ?? 0))
+    .slice(0, EASY_NEXT_COUNT);
+
+  return {
+    covered,
+    noData,
+    totalUnlocked,
+    totalAchievements,
+    overallPct,
+    requested: hub.requested,
+    perfect,
+    almost,
+    rarest,
+    easyNext,
+    rarityPointsTotal,
+  };
 }
 
 export function AchievementHub({
@@ -156,69 +258,7 @@ export function AchievementHub({
   const stats = useMemo(() => {
     const hub = hubQuery.data;
     if (!hub) return null;
-    // Nome e arte da biblioteca: o hub devolve "App {appid}" quando o jogo
-    // não tem dados de conquistas (o schema falha junto); a biblioteca já
-    // tem o nome certo de todos os jogos analisados — os candidatos do hub
-    // saem dela. O servidor também resolve o nome via appdetails nas
-    // respostas novas; este fallback cobre o cache antigo.
-    const dashboardByAppid = new Map(dashboard.games.map((g) => [g.appid, g] as const));
-    const withNames = hub.games.map((g) => ({
-      ...g,
-      displayName: dashboardByAppid.get(g.appid)?.name ?? g.name,
-      game: dashboardByAppid.get(g.appid) ?? null,
-    }));
-    const covered = withNames.filter((g) => !g.error && g.total > 0);
-    const noData = withNames.filter((g) => g.error || g.total === 0);
-    const totalUnlocked = covered.reduce((sum, g) => sum + g.unlocked, 0);
-    const totalAchievements = covered.reduce((sum, g) => sum + g.total, 0);
-    const overallPct = totalAchievements > 0 ? (totalUnlocked / totalAchievements) * 100 : 0;
-
-    const perfect = covered.filter((g) => g.unlocked === g.total);
-
-    const almost = covered
-      .map((g) => ({
-        ...g,
-        pct: (g.unlocked / g.total) * 100,
-        missing: g.total - g.unlocked,
-      }))
-      .filter((g) => g.pct >= ALMOST_MIN_PCT && g.pct < 100)
-      .sort((a, b) => a.missing - b.missing || b.pct - a.pct);
-
-    let rarest: RarestEntry | null = null;
-    let rarityPointsTotal = 0;
-    for (const g of covered) {
-      for (const a of g.achievements) {
-        if (!a.achieved) continue;
-        rarityPointsTotal += rarityPoints(a.globalPct);
-        if (a.globalPct !== null && (!rarest || a.globalPct < rarest.achievement.globalPct!)) {
-          rarest = { achievement: a, gameName: g.displayName, appid: g.appid };
-        }
-      }
-    }
-
-    const almostAppids = new Set(almost.map((g) => g.appid));
-    const easyNext: EasyEntry[] = covered
-      .filter((g) => almostAppids.has(g.appid))
-      .flatMap((g) =>
-        g.achievements
-          .filter((a) => !a.achieved && a.globalPct !== null)
-          .map((a) => ({ achievement: a, gameName: g.displayName, appid: g.appid })),
-      )
-      .sort((a, b) => (b.achievement.globalPct ?? 0) - (a.achievement.globalPct ?? 0))
-      .slice(0, EASY_NEXT_COUNT);
-
-    return {
-      covered,
-      noData,
-      totalUnlocked,
-      totalAchievements,
-      overallPct,
-      perfect,
-      almost,
-      rarest,
-      easyNext,
-      rarityPointsTotal,
-    };
+    return deriveHubSummary(hub, dashboard.games);
   }, [hubQuery.data, dashboard.games]);
 
   const [gameSort, setGameSort] = useState<GameSort>("pct");
@@ -294,7 +334,7 @@ export function AchievementHub({
             setNotice("Atualizando as conquistas…");
           }}
           disabled={hubQuery.isFetching}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm font-extrabold text-[var(--text)] disabled:opacity-60"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm font-extrabold text-[var(--text)] transition-colors hover:bg-[var(--surface-2)] disabled:opacity-60"
         >
           <span className={hubQuery.isFetching ? "animate-spin" : ""}>
             <Icon path={ICONS.refresh} className="h-4 w-4" />
@@ -310,7 +350,7 @@ export function AchievementHub({
         </p>
       ) : err instanceof ApiError ? (
         <div className="rounded-3xl bg-[var(--surface)] p-5">
-          <p role="alert" className="text-sm font-semibold text-red-500">
+          <p role="alert" className="text-sm font-semibold text-[var(--red)]">
             {err.code === "missing_api_key"
               ? "Falta a chave da API da Steam pra ler as conquistas. Conecta a chave do perfil pra ver o hub."
               : err.message}
@@ -318,20 +358,20 @@ export function AchievementHub({
           <button
             type="button"
             onClick={() => void hubQuery.refetch()}
-            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)]"
+            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
           >
             Tentar de novo
           </button>
         </div>
       ) : err instanceof Error ? (
         <div className="rounded-3xl bg-[var(--surface)] p-5">
-          <p role="alert" className="text-sm font-semibold text-red-500">
+          <p role="alert" className="text-sm font-semibold text-[var(--red)]">
             {err.message}
           </p>
           <button
             type="button"
             onClick={() => void hubQuery.refetch()}
-            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)]"
+            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
           >
             Tentar de novo
           </button>
@@ -401,7 +441,7 @@ export function AchievementHub({
                     value={gameSort}
                     onChange={(e) => setGameSort(e.target.value as GameSort)}
                     aria-label="Ordenar jogos por conclusão"
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
                   >
                     <option value="pct">Maior % de conclusão</option>
                     <option value="unlocked">Mais desbloqueadas</option>

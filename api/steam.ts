@@ -15,6 +15,8 @@
 //   { op: "achievements-hub", steamId, appids, apiKey? } — per-game
 //     achievements for the "Caça-conquistas" hub (top games by hours)
 //   { op: "resolve", input, apiKey? }          — link / SteamID64 / vanity -> steamId
+//   { op: "friends", steamId, apiKey? }        — lista de amigos do perfil
+//     (GetFriendList + GetPlayerSummaries em lotes de até 100)
 //
 // Art is returned as DIRECT Steam CDN URLs (the CDN sends
 // `Access-Control-Allow-Origin: *` and the card canvas uses
@@ -27,6 +29,10 @@
 const API = "https://api.steampowered.com";
 const STORE_API = "https://store.steampowered.com/api/appdetails";
 
+// O app inteiro fica atrás do login: sem sessão aprovada, nem o
+// dashboard nem o resolve respondem (ver docs/AUTH-ARCHITECTURE.md).
+import { AuthApiError, requireSession } from "./authlib.js";
+
 // ---------------------------------------------------------------------------
 // Minimal Vercel Node-runtime request/response types (no @vercel/node dep).
 // ---------------------------------------------------------------------------
@@ -35,6 +41,7 @@ interface VercelRequest {
   method?: string;
   body?: unknown;
   query?: Record<string, string | string[] | undefined>;
+  headers?: Record<string, string | string[] | undefined>;
 }
 
 interface VercelResponse {
@@ -747,6 +754,156 @@ async function handleAchievementsHub(body: Record<string, unknown>): Promise<Ach
 }
 
 // ---------------------------------------------------------------------------
+// op: friends — lista de amigos do perfil (aba Comparar)
+//
+// ISteamUser/GetFriendList/v1 (relationship=friend) devolve só steamid +
+// friend_since; nomes, avatares e visibilidade vêm de
+// ISteamUser/GetPlayerSummaries/v2, em lotes de até 100 SteamIDs.
+// GetOwnedGames NÃO é chamado aqui: a biblioteca de cada amigo é lida
+// pelo cliente depois, com o mesmo op "dashboard" por amigo (só entram
+// os jogos visíveis para quem chama — ver docs/API-CONTRACT.md).
+//
+// O 401 do GetFriendList é ambíguo: chave inválida OU lista de amigos
+// privada. Para não confundir os dois, um 401/403 aqui dispara uma
+// sonda barata (GetPlayerSummaries do próprio usuário, que só precisa
+// de uma chave válida): se a sonda também falhar, a chave é o problema;
+// se passar, a lista é privada.
+// ---------------------------------------------------------------------------
+
+interface FriendListEntry {
+  steamid: string;
+  relationship?: string;
+  friend_since?: number;
+}
+
+/** Visibilidade do perfil, conforme `communityvisibilitystate` da Steam. */
+type FriendVisibility = "public" | "friends-only" | "private" | "unknown";
+
+function visibilityFromState(state: number | undefined): FriendVisibility {
+  switch (state) {
+    case 3:
+      return "public";
+    case 2:
+      return "friends-only";
+    case 1:
+      return "private";
+    default:
+      return "unknown";
+  }
+}
+
+interface SteamFriend {
+  steamid: string;
+  name: string;
+  avatar: string | null;
+  profileUrl: string | null;
+  visibility: FriendVisibility;
+  /** Epoch segundos de quando a amizade começou (ou null sem o dado). */
+  friendSince: number | null;
+}
+
+interface FriendsResponse {
+  steamId: string;
+  /** Nº de amigos devolvidos em `friends`. */
+  total: number;
+  /** Na ordem devolvida pela Steam (ordem em que foram adicionados). */
+  friends: SteamFriend[];
+}
+
+async function fetchFriendList(
+  steamId: string,
+  apiKey: string,
+  signal: AbortSignal,
+): Promise<FriendListEntry[]> {
+  const qs = new URLSearchParams({
+    key: apiKey,
+    steamid: steamId,
+    relationship: "friend",
+  }).toString();
+  const res = await fetch(`${API}/ISteamUser/GetFriendList/v1/?${qs}`, { signal });
+  if (res.status === 401 || res.status === 403) {
+    // Sonda: GetPlayerSummaries do próprio usuário só precisa de uma
+    // chave válida. Se ela também falhar, a chave é inválida; se passar,
+    // a lista de amigos é privada.
+    const probeQs = new URLSearchParams({ key: apiKey, steamids: steamId }).toString();
+    const probe = await fetch(`${API}/ISteamUser/GetPlayerSummaries/v2/?${probeQs}`, {
+      signal,
+    });
+    if (probe.status === 401 || probe.status === 403) {
+      throw new ApiError(401, "invalid_api_key", "chave inválida");
+    }
+    throw new ApiError(
+      403,
+      "friends_list_private",
+      "Sua lista de amigos está privada na Steam. Deixa \"Amigos\" público (ou \"somente amigos\") nas configurações de privacidade do perfil para comparar com seus amigos.",
+    );
+  }
+  if (res.status === 429) {
+    throw new ApiError(
+      429,
+      "steam_rate_limited",
+      "A Steam limitou as requisições por agora. Tenta de novo em alguns minutos.",
+    );
+  }
+  if (!res.ok) {
+    throw new ApiError(
+      502,
+      "steam_error",
+      `A Steam respondeu com erro ${res.status}. Tenta atualizar de novo.`,
+    );
+  }
+  const json = (await res.json()) as {
+    friendslist?: { friends?: FriendListEntry[] };
+  };
+  return json.friendslist?.friends ?? [];
+}
+
+async function handleFriends(body: Record<string, unknown>): Promise<FriendsResponse> {
+  const steamId = requireSteamId(body.steamId);
+  const apiKey = requireApiKey(body.apiKey);
+  const signal = timeoutSignal(25000);
+
+  const entries = await fetchFriendList(steamId, apiKey, signal);
+  if (entries.length === 0) {
+    return { steamId, total: 0, friends: [] };
+  }
+
+  // GetPlayerSummaries aceita até 100 SteamIDs por chamada.
+  const chunks: string[][] = [];
+  for (let i = 0; i < entries.length; i += 100) {
+    chunks.push(entries.slice(i, i + 100).map((e) => e.steamid));
+  }
+  const summariesById = new Map<string, PlayerSummary>();
+  await mapLimit(chunks, 4, async (chunk) => {
+    const res = await steamGet(
+      "/ISteamUser/GetPlayerSummaries/v2/",
+      { key: apiKey, steamids: chunk.join(",") },
+      signal,
+    );
+    const players = (res.response as { players?: PlayerSummary[] } | undefined)?.players ?? [];
+    for (const p of players) summariesById.set(p.steamid, p);
+  });
+
+  // Amigo sem summary (não deveria acontecer) é omitido em vez de
+  // inventar nome/avatar — `total` conta só os devolvidos.
+  const friends: SteamFriend[] = [];
+  for (const entry of entries) {
+    const p = summariesById.get(entry.steamid);
+    if (!p) continue;
+    friends.push({
+      steamid: p.steamid,
+      name: p.personaname,
+      avatar: p.avatarfull ?? null,
+      profileUrl: p.profileurl ?? null,
+      visibility: visibilityFromState(p.communityvisibilitystate),
+      friendSince: typeof entry.friend_since === "number" ? entry.friend_since : null,
+    });
+  }
+
+  return { steamId, total: friends.length, friends };
+}
+
+// ---------------------------------------------------------------------------
 // op: resolve
 // ---------------------------------------------------------------------------
 
@@ -792,6 +949,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
+  // Portão de login: exige sessão válida e conta aprovada antes de
+  // qualquer op (401 sem sessão, 403 conta pendente/rejeitada, 503 sem
+  // o banco de contas — o mesmo envelope de erro do resto da API).
+  try {
+    await requireSession(req);
+  } catch (e) {
+    if (e instanceof AuthApiError) {
+      res.status(e.status).json({ error: { code: e.code, message: e.message } });
+      return;
+    }
+    throw e;
+  }
+
   try {
     const body =
       typeof req.body === "string"
@@ -808,6 +978,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       case "achievements-hub":
         res.status(200).json(await handleAchievementsHub(body));
         return;
+      case "friends":
+        res.status(200).json(await handleFriends(body));
+        return;
       case "resolve":
         res.status(200).json(await handleResolve(body));
         return;
@@ -816,7 +989,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           error: {
             code: "unknown_op",
             message:
-              "Op desconhecida. Usa \"dashboard\", \"achievements\", \"achievements-hub\" ou \"resolve\".",
+              "Op desconhecida. Usa \"dashboard\", \"achievements\", \"achievements-hub\", \"friends\" ou \"resolve\".",
           },
         });
         return;
