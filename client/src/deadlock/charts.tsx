@@ -118,7 +118,7 @@ function Frame({
           {reference && reference.value > low && reference.value < high && (
             <line
               x1={LEFT} x2={width - RIGHT} y1={y(reference.value)} y2={y(reference.value)}
-              stroke="var(--dim)" strokeWidth={1} strokeDasharray="4 4"
+              stroke="var(--sapphire)" strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round"
             />
           )}
           {children(x, y, { width: inner, bottom })}
@@ -181,7 +181,7 @@ export function LineChart({
         const alone = (i: number) => props.points[i - 1]?.value == null && props.points[i + 1]?.value == null;
         return (
           <>
-            <path d={path} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={path} fill="none" stroke="var(--accent)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
             {props.points.map((p, i) =>
               p.value !== null && alone(i) ? <circle key={i} cx={x(i)} cy={y(p.value)} r={4} fill="var(--accent)" /> : null,
             )}

@@ -2,6 +2,10 @@
 @import "tailwindcss-safe-area";
 
 @theme {
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 5px;
+  --radius-3xl: 6px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 14px;
@@ -21,43 +25,46 @@
   --text-5xl: 48px;
   --text-5xl--line-height: 52px;
   --font-sans: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* Petróleo e papel, com as cores dos dois patronos do Deadlock:
+   âmbar = você e o que dá para clicar; safira = os outros jogadores. */
 :root {
   color-scheme: light dark;
-  --bg: #e9eff6;
-  --surface: #f6f9fd;
-  --surface-2: #e6eef7;
-  --text: #0f1b2a;
-  --dim: #4c5f76;
-  --border: #c3d2e2;
-  --accent: #12669a;
-  --on-accent: #ffffff;
-  --green: #4a6300;
-  --amber: #7f5700;
-  --red: #b81f26;
+  --bg: #dbe5df;
+  --surface: #e8efea;
+  --surface-2: #cddad3;
+  --text: #10211e;
+  --dim: #3f534b;
+  --border: #a3b8ad;
+  --accent: #7d4300;
+  --on-accent: #fff6e4;
+  --sapphire: #1a5a90;
+  --green: #355800;
+  --amber: #7d4300;
+  --red: #a02817;
   --on-status: #ffffff;
-  --amber-side: #96580a;
-  --sapphire-side: #24659c;
+  --amber-side: #7d4300;
+  --sapphire-side: #1a5a90;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #080f1c;
-    --surface: #111c2d;
-    --surface-2: #19283d;
-    --text: #edf4fc;
-    --dim: #94a8c0;
-    --border: #293d57;
-    --accent: #66c0f4;
-    --on-accent: #08131f;
-    --green: #a4d007;
-    --amber: #e8b34b;
-    --red: #f0686c;
-    --on-status: #14240a;
-    --amber-side: #e09a35;
-    --sapphire-side: #5aa6e4;
+    --bg: #132825;
+    --surface: #1b3531;
+    --surface-2: #24433e;
+    --text: #f4ebd8;
+    --dim: #adc0b6;
+    --border: #3b5f57;
+    --accent: #f4ab3f;
+    --on-accent: #201402;
+    --sapphire: #86bfec;
+    --green: #aed65f;
+    --amber: #f4ab3f;
+    --red: #ff9a86;
+    --on-status: #14210a;
+    --amber-side: #f4ab3f;
+    --sapphire-side: #86bfec;
   }
 }
 
@@ -66,10 +73,17 @@ html:has(dialog[open]) {
 }
 
 body {
+  background: var(--bg);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
+  h1, h2 {
+    font-stretch: 125%;
+    text-wrap: balance;
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -103,4 +117,24 @@ body {
 
   /* A animação do card é desenhada em canvas (requestAnimationFrame),
      não por CSS, então não é afetada por esta regra. */
+}
+
+/* Letra larga dos letreiros do jogo, para títulos e números. */
+@utility wide {
+  font-stretch: 125%;
+}
+
+/* A borda de baixo se dissolve em retícula, como na arte impressa do jogo. */
+@utility halftone-bottom {
+  /* corta o fio que o arredondamento da máscara deixa na última linha */
+  clip-path: inset(0 0 2px);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 131px) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='132'%3E%3Ccircle cx='0' cy='3' r='8.6'/%3E%3Ccircle cx='12' cy='3' r='8.6'/%3E%3Ccircle cx='-12' cy='3' r='8.6'/%3E%3Ccircle cx='6' cy='9' r='8.2'/%3E%3Ccircle cx='18' cy='9' r='8.2'/%3E%3Ccircle cx='-6' cy='9' r='8.2'/%3E%3Ccircle cx='0' cy='15' r='7.8'/%3E%3Ccircle cx='12' cy='15' r='7.8'/%3E%3Ccircle cx='-12' cy='15' r='7.8'/%3E%3Ccircle cx='6' cy='21' r='7.4'/%3E%3Ccircle cx='18' cy='21' r='7.4'/%3E%3Ccircle cx='-6' cy='21' r='7.4'/%3E%3Ccircle cx='0' cy='27' r='7.0'/%3E%3Ccircle cx='12' cy='27' r='7.0'/%3E%3Ccircle cx='-12' cy='27' r='7.0'/%3E%3Ccircle cx='6' cy='33' r='6.6'/%3E%3Ccircle cx='18' cy='33' r='6.6'/%3E%3Ccircle cx='-6' cy='33' r='6.6'/%3E%3Ccircle cx='0' cy='39' r='6.3'/%3E%3Ccircle cx='12' cy='39' r='6.3'/%3E%3Ccircle cx='-12' cy='39' r='6.3'/%3E%3Ccircle cx='6' cy='45' r='5.9'/%3E%3Ccircle cx='18' cy='45' r='5.9'/%3E%3Ccircle cx='-6' cy='45' r='5.9'/%3E%3Ccircle cx='0' cy='51' r='5.5'/%3E%3Ccircle cx='12' cy='51' r='5.5'/%3E%3Ccircle cx='-12' cy='51' r='5.5'/%3E%3Ccircle cx='6' cy='57' r='5.1'/%3E%3Ccircle cx='18' cy='57' r='5.1'/%3E%3Ccircle cx='-6' cy='57' r='5.1'/%3E%3Ccircle cx='0' cy='63' r='4.7'/%3E%3Ccircle cx='12' cy='63' r='4.7'/%3E%3Ccircle cx='-12' cy='63' r='4.7'/%3E%3Ccircle cx='6' cy='69' r='4.3'/%3E%3Ccircle cx='18' cy='69' r='4.3'/%3E%3Ccircle cx='-6' cy='69' r='4.3'/%3E%3Ccircle cx='0' cy='75' r='3.9'/%3E%3Ccircle cx='12' cy='75' r='3.9'/%3E%3Ccircle cx='-12' cy='75' r='3.9'/%3E%3Ccircle cx='6' cy='81' r='3.5'/%3E%3Ccircle cx='18' cy='81' r='3.5'/%3E%3Ccircle cx='-6' cy='81' r='3.5'/%3E%3Ccircle cx='0' cy='87' r='3.1'/%3E%3Ccircle cx='12' cy='87' r='3.1'/%3E%3Ccircle cx='-12' cy='87' r='3.1'/%3E%3Ccircle cx='6' cy='93' r='2.7'/%3E%3Ccircle cx='18' cy='93' r='2.7'/%3E%3Ccircle cx='-6' cy='93' r='2.7'/%3E%3Ccircle cx='0' cy='99' r='2.3'/%3E%3Ccircle cx='12' cy='99' r='2.3'/%3E%3Ccircle cx='-12' cy='99' r='2.3'/%3E%3Ccircle cx='6' cy='105' r='2.0'/%3E%3Ccircle cx='18' cy='105' r='2.0'/%3E%3Ccircle cx='-6' cy='105' r='2.0'/%3E%3Ccircle cx='0' cy='111' r='1.6'/%3E%3Ccircle cx='12' cy='111' r='1.6'/%3E%3Ccircle cx='-12' cy='111' r='1.6'/%3E%3Ccircle cx='6' cy='117' r='1.2'/%3E%3Ccircle cx='18' cy='117' r='1.2'/%3E%3Ccircle cx='-6' cy='117' r='1.2'/%3E%3Ccircle cx='0' cy='123' r='0.8'/%3E%3Ccircle cx='12' cy='123' r='0.8'/%3E%3Ccircle cx='-12' cy='123' r='0.8'/%3E%3C/svg%3E") bottom left / 12px 132px repeat-x;
+}
+
+@utility halftone-left {
+  mask:
+    linear-gradient(#000 0 0) right / calc(100% - 131px) 100% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='12'%3E%3Ccircle cx='15' cy='0' r='0.8'/%3E%3Ccircle cx='15' cy='12' r='0.8'/%3E%3Ccircle cx='15' cy='-12' r='0.8'/%3E%3Ccircle cx='15' cy='24' r='0.8'/%3E%3Ccircle cx='21' cy='6' r='1.2'/%3E%3Ccircle cx='21' cy='18' r='1.2'/%3E%3Ccircle cx='21' cy='-6' r='1.2'/%3E%3Ccircle cx='21' cy='30' r='1.2'/%3E%3Ccircle cx='27' cy='0' r='1.6'/%3E%3Ccircle cx='27' cy='12' r='1.6'/%3E%3Ccircle cx='27' cy='-12' r='1.6'/%3E%3Ccircle cx='27' cy='24' r='1.6'/%3E%3Ccircle cx='33' cy='6' r='2.0'/%3E%3Ccircle cx='33' cy='18' r='2.0'/%3E%3Ccircle cx='33' cy='-6' r='2.0'/%3E%3Ccircle cx='33' cy='30' r='2.0'/%3E%3Ccircle cx='39' cy='0' r='2.3'/%3E%3Ccircle cx='39' cy='12' r='2.3'/%3E%3Ccircle cx='39' cy='-12' r='2.3'/%3E%3Ccircle cx='39' cy='24' r='2.3'/%3E%3Ccircle cx='45' cy='6' r='2.7'/%3E%3Ccircle cx='45' cy='18' r='2.7'/%3E%3Ccircle cx='45' cy='-6' r='2.7'/%3E%3Ccircle cx='45' cy='30' r='2.7'/%3E%3Ccircle cx='51' cy='0' r='3.1'/%3E%3Ccircle cx='51' cy='12' r='3.1'/%3E%3Ccircle cx='51' cy='-12' r='3.1'/%3E%3Ccircle cx='51' cy='24' r='3.1'/%3E%3Ccircle cx='57' cy='6' r='3.5'/%3E%3Ccircle cx='57' cy='18' r='3.5'/%3E%3Ccircle cx='57' cy='-6' r='3.5'/%3E%3Ccircle cx='57' cy='30' r='3.5'/%3E%3Ccircle cx='63' cy='0' r='3.9'/%3E%3Ccircle cx='63' cy='12' r='3.9'/%3E%3Ccircle cx='63' cy='-12' r='3.9'/%3E%3Ccircle cx='63' cy='24' r='3.9'/%3E%3Ccircle cx='69' cy='6' r='4.3'/%3E%3Ccircle cx='69' cy='18' r='4.3'/%3E%3Ccircle cx='69' cy='-6' r='4.3'/%3E%3Ccircle cx='69' cy='30' r='4.3'/%3E%3Ccircle cx='75' cy='0' r='4.7'/%3E%3Ccircle cx='75' cy='12' r='4.7'/%3E%3Ccircle cx='75' cy='-12' r='4.7'/%3E%3Ccircle cx='75' cy='24' r='4.7'/%3E%3Ccircle cx='81' cy='6' r='5.1'/%3E%3Ccircle cx='81' cy='18' r='5.1'/%3E%3Ccircle cx='81' cy='-6' r='5.1'/%3E%3Ccircle cx='81' cy='30' r='5.1'/%3E%3Ccircle cx='87' cy='0' r='5.5'/%3E%3Ccircle cx='87' cy='12' r='5.5'/%3E%3Ccircle cx='87' cy='-12' r='5.5'/%3E%3Ccircle cx='87' cy='24' r='5.5'/%3E%3Ccircle cx='93' cy='6' r='5.9'/%3E%3Ccircle cx='93' cy='18' r='5.9'/%3E%3Ccircle cx='93' cy='-6' r='5.9'/%3E%3Ccircle cx='93' cy='30' r='5.9'/%3E%3Ccircle cx='99' cy='0' r='6.3'/%3E%3Ccircle cx='99' cy='12' r='6.3'/%3E%3Ccircle cx='99' cy='-12' r='6.3'/%3E%3Ccircle cx='99' cy='24' r='6.3'/%3E%3Ccircle cx='105' cy='6' r='6.6'/%3E%3Ccircle cx='105' cy='18' r='6.6'/%3E%3Ccircle cx='105' cy='-6' r='6.6'/%3E%3Ccircle cx='105' cy='30' r='6.6'/%3E%3Ccircle cx='111' cy='0' r='7.0'/%3E%3Ccircle cx='111' cy='12' r='7.0'/%3E%3Ccircle cx='111' cy='-12' r='7.0'/%3E%3Ccircle cx='111' cy='24' r='7.0'/%3E%3Ccircle cx='117' cy='6' r='7.4'/%3E%3Ccircle cx='117' cy='18' r='7.4'/%3E%3Ccircle cx='117' cy='-6' r='7.4'/%3E%3Ccircle cx='117' cy='30' r='7.4'/%3E%3Ccircle cx='123' cy='0' r='7.8'/%3E%3Ccircle cx='123' cy='12' r='7.8'/%3E%3Ccircle cx='123' cy='-12' r='7.8'/%3E%3Ccircle cx='123' cy='24' r='7.8'/%3E%3Ccircle cx='129' cy='6' r='8.2'/%3E%3Ccircle cx='129' cy='18' r='8.2'/%3E%3Ccircle cx='129' cy='-6' r='8.2'/%3E%3Ccircle cx='129' cy='30' r='8.2'/%3E%3C/svg%3E") left top / 132px 12px repeat-y;
 }

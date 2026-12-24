@@ -59,7 +59,7 @@ function winnersMin(values: (number | null)[]): boolean[] {
 }
 
 const BEST_BADGE = (
-  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+  <span className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
     <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
     melhor
   </span>
@@ -75,7 +75,7 @@ function ValueCell({ children, best }: { children: ReactNode; best?: boolean }) 
 }
 
 function MainValue({ children }: { children: ReactNode }) {
-  return <p className="font-mono text-xl font-bold leading-tight text-[var(--text)]">{children}</p>;
+  return <p className="wide text-xl font-extrabold leading-tight text-[var(--text)]">{children}</p>;
 }
 
 function SubValue({ children }: { children: ReactNode }) {
@@ -486,7 +486,7 @@ export function AchievementsCompare({
 
   return (
     <div className="mt-5 space-y-5">
-      <section aria-label="Comparar conquistas" className="rounded-3xl bg-[var(--surface)] p-5">
+      <section aria-label="Comparar conquistas" className="py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">
@@ -512,7 +512,7 @@ export function AchievementsCompare({
         </div>
       </section>
 
-      <section aria-label="Escolher perfis" className="rounded-3xl bg-[var(--surface)] p-5">
+      <section aria-label="Escolher perfis" className="py-3">
         <h2 className="text-sm font-extrabold text-[var(--text)]">
           Escolhe de {MIN_COMPARE} a {MAX_COMPARE} perfis
         </h2>
@@ -525,7 +525,7 @@ export function AchievementsCompare({
                 type="button"
                 onClick={() => toggleUser(u.id)}
                 aria-pressed={active}
-                className={`rounded-full px-4 py-2.5 text-sm font-extrabold transition-colors ${
+                className={`rounded-lg px-4 py-2.5 text-sm font-extrabold transition-colors ${
                   active
                     ? "bg-[var(--accent)] text-[var(--on-accent)]"
                     : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
@@ -538,7 +538,7 @@ export function AchievementsCompare({
           <button
             type="button"
             onClick={onOpenProfiles}
-            className="rounded-full bg-[var(--surface-2)] px-4 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface)]"
+            className="rounded-lg bg-[var(--surface-2)] px-4 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface)]"
           >
             + Adicionar perfil
           </button>
@@ -551,7 +551,7 @@ export function AchievementsCompare({
         )}
       </section>
 
-      <section aria-label="Meus amigos da Steam" className="rounded-3xl bg-[var(--surface)] p-5">
+      <section aria-label="Meus amigos da Steam" className="py-3">
         <h2 className="text-sm font-extrabold text-[var(--text)]">Meus amigos da Steam</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
           Amigos de {activeUser.name} na Steam — escolhe até {MAX_COMPARE} perfis no total
@@ -613,14 +613,14 @@ export function AchievementsCompare({
                         className="h-7 w-7 shrink-0 rounded-full object-cover"
                       />
                     ) : (
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] font-mono text-sm font-bold text-[var(--dim)]">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-sm font-bold text-[var(--dim)]">
                         {u.name.slice(0, 1).toUpperCase()}
                       </span>
                     )}
                     <span className="max-w-40 truncate">{u.name}</span>
                     {f && f.visibility !== "public" && f.visibility !== "unknown" && (
                       <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${
+                        className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                           active
                             ? "bg-black/15 text-[var(--on-accent)]"
                             : "bg-[var(--surface)] text-[var(--dim)]"
@@ -656,7 +656,7 @@ export function AchievementsCompare({
             <table className="w-full min-w-[560px] border-collapse">
               <thead>
                 <tr>
-                  <th className="w-28 px-3 py-4 text-left align-top text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
+                  <th className="w-28 px-3 py-4 text-left align-top text-xs font-bold text-[var(--dim)]">
                     Comparar
                   </th>
                   {headerUsers.map((u) => (
@@ -669,7 +669,7 @@ export function AchievementsCompare({
                             className="h-11 w-11 shrink-0 rounded-xl object-cover"
                           />
                         ) : (
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] font-mono text-xl font-bold text-[var(--dim)]">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] wide text-xl font-extrabold text-[var(--dim)]">
                             {u.name.slice(0, 1).toUpperCase()}
                           </span>
                         )}
@@ -677,7 +677,7 @@ export function AchievementsCompare({
                           <span className="block truncate font-extrabold text-[var(--text)]">
                             {u.name}
                           </span>
-                          <span className="block truncate font-mono text-[11px] text-[var(--dim)]">
+                          <span className="block truncate text-[11px] text-[var(--dim)]">
                             {u.steamId}
                           </span>
                         </span>
@@ -822,7 +822,7 @@ export function AchievementsCompare({
                 <table className="w-full min-w-[560px] border-collapse">
                   <thead>
                     <tr>
-                      <th className="w-28 px-3 py-4 text-left align-top text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
+                      <th className="w-28 px-3 py-4 text-left align-top text-xs font-bold text-[var(--dim)]">
                         Jogo
                       </th>
                       {headerUsers.map((u) => (
@@ -866,7 +866,7 @@ export function AchievementsCompare({
           {noDataCells.length > 0 && (
             <section
               aria-label="Sem dados de conquistas"
-              className="rounded-3xl bg-[var(--surface)] p-5"
+              className="py-3"
             >
               <SectionTitle>Sem dados de conquistas</SectionTitle>
               {noDataCells.map(({ cell, user }) => (

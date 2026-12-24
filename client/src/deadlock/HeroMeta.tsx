@@ -85,7 +85,7 @@ export function MetaSection({
                       >
                         <span
                           aria-hidden="true"
-                          className="shrink-0 font-mono text-xs font-bold text-[var(--dim)]"
+                          className="shrink-0 text-xs font-bold text-[var(--dim)]"
                         >
                           #{i + 1}
                         </span>
@@ -111,7 +111,7 @@ export function MetaSection({
                         </span>
                         <span
                           aria-hidden="true"
-                          className="shrink-0 font-mono text-sm font-bold text-[var(--dim)]"
+                          className="shrink-0 text-sm font-bold text-[var(--dim)]"
                         >
                           {open ? "▾" : "▸"}
                         </span>
@@ -170,13 +170,13 @@ export function MetaSection({
                             loading="lazy"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
                             {item.name.slice(0, 1)}
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold text-[var(--text)]">
-                            <span className="mr-1.5 font-mono text-xs text-[var(--dim)]">
+                            <span className="mr-1.5 text-xs text-[var(--dim)]">
                               #{i + 1}
                             </span>
                             {item.name}
@@ -200,7 +200,7 @@ export function MetaSection({
                         className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]"
                       >
                         <div
-                          className="h-full rounded-full bg-[var(--accent)]"
+                          className="h-full bg-[var(--sapphire)]"
                           style={{ width: `${Math.min(item.pickRate * 100, 100)}%` }}
                         />
                       </div>
@@ -262,17 +262,17 @@ export function MetaSection({
                             <img
                               src={ability.iconUrl}
                               alt={ability.name}
-                              className="h-8 w-8 rounded-lg object-cover"
+                              className="h-8 w-8 rounded-lg bg-[#24433e] object-cover"
                               loading="lazy"
                             />
                           ) : (
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)] font-mono text-[10px] font-bold text-[var(--dim)]">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)] text-[10px] font-bold text-[var(--dim)]">
                               {step + 1}
                             </span>
                           )}
                           <span
                             aria-hidden="true"
-                            className="absolute -left-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 font-mono text-[9px] font-bold text-white"
+                            className="absolute -left-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[9px] font-bold text-white"
                           >
                             {step + 1}
                           </span>
@@ -306,18 +306,18 @@ export function MetaSection({
                       <img
                         src={row.iconUrl}
                         alt={`Ícone de ${row.name}`}
-                        className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                        className="h-9 w-9 shrink-0 rounded-lg bg-[#24433e] object-cover"
                         loading="lazy"
                       />
                     ) : (
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-mono font-bold text-[var(--dim)]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] font-bold text-[var(--dim)]">
                         {row.name.slice(0, 1)}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-[var(--text)]">
                         {i === 0 && (
-                          <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
+                          <span className="mr-1.5 text-[11px] font-bold text-[var(--accent)]">
                             maxar primeiro ·
                           </span>
                         )}

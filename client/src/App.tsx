@@ -41,7 +41,7 @@ import {
 import { featuredGame, formatDate, type Dashboard, type Game } from "./format";
 import { MonitorTab } from "./MonitorTab";
 import { Link, navigate, setParams, useRoute } from "./router";
-import { formatClock, Icon, ICONS, Modal, SteamMark, Toast } from "./ui";
+import { formatClock, Icon, ICONS, Modal, Toast } from "./ui";
 
 // Cada área baixa o próprio código só quando é aberta.
 const CardTab = lazy(() => import("./CardLibraryTabs").then((m) => ({ default: m.CardTab })));
@@ -208,7 +208,7 @@ function AddProfileForm({
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="Cola a chave aqui, se tiver uma"
-          className={`${inputClass} font-mono`}
+          className={`${inputClass}`}
         />
         <p className="mt-1.5 text-sm text-[var(--dim)]">
           Só precisa se o servidor não tiver chave configurada — e só vale pra
@@ -287,12 +287,12 @@ function ProfilesModal({
                   <span className="block truncate text-sm font-extrabold text-[var(--text)]">
                     {u.name}
                     {u.id === activeUserId && (
-                      <span className="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-accent)]">
+                      <span className="ml-2 rounded-lg bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                         ativo
                       </span>
                     )}
                   </span>
-                  <span className="block truncate font-mono text-xs text-[var(--dim)]">
+                  <span className="block truncate text-xs text-[var(--dim)]">
                     {u.steamId}
                     {u.apiKey ? " · com chave" : ""}
                   </span>
@@ -331,10 +331,29 @@ function ProfilesModal({
 // on the dashboard, or friends can't switch profiles before connecting.
 // ---------------------------------------------------------------------------
 
-const topBarButton =
-  "flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] px-2.5 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--surface-2)] sm:px-4";
+const railButton =
+  "flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:h-9 lg:justify-start";
 
-function TopBar({
+const NAV = [
+  { to: "/", label: "Monitor", short: "Monitor", icon: ICONS.chart },
+  { to: "/card", label: "Card", short: "Card", icon: ICONS.card },
+  { to: "/biblioteca", label: "Biblioteca", short: "Jogos", icon: ICONS.book },
+  { to: "/conquistas", label: "Conquistas", short: "Troféus", icon: ICONS.trophy },
+  { to: "/comparar", label: "Comparar", short: "Comparar", icon: ICONS.scale },
+  { to: "/deadlock", label: "Deadlock", short: "Deadlock", icon: ICONS.gamepad },
+];
+
+const DEADLOCK_NAV = [
+  { to: "/deadlock", label: "Meu jogo", area: "" },
+  { to: "/deadlock/herois", label: "Heróis", area: "herois" },
+  { to: "/deadlock/meta", label: "Meta", area: "meta" },
+  { to: "/deadlock/novidades", label: "Novidades", area: "novidades" },
+];
+
+/** Coluna à esquerda em telas grandes; no celular, linha no topo e a
+ *  navegação embaixo. É o mesmo HTML nos dois casos. */
+function Rail({
+  parts,
   users,
   activeUserId,
   onSelectUser,
@@ -342,6 +361,7 @@ function TopBar({
   authUser,
   onLogout,
 }: {
+  parts: string[];
   users: SteamUser[];
   activeUserId: string;
   onSelectUser: (id: string) => void;
@@ -349,46 +369,81 @@ function TopBar({
   authUser: PublicUser | null;
   onLogout: () => void;
 }) {
+  const [page = "", area = ""] = parts;
   return (
-    <div className="flex items-center gap-2 sm:gap-3">
-      <span
-        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] min-[400px]:flex"
-        aria-hidden="true"
-      >
-        <SteamMark className="h-5 w-5" />
-      </span>
-      <p className="hidden shrink-0 font-mono text-sm font-black uppercase tracking-[0.2em] text-[var(--accent)] md:block">
-        Monitor Steam
+    <div className="flex items-center gap-1 px-4 pt-3 sm:px-8 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:items-stretch lg:gap-0 lg:overflow-y-auto lg:bg-[var(--surface)] lg:px-4 lg:py-6">
+      <p className="wide hidden px-2 text-xl font-black leading-[0.95] text-[var(--text)] sm:block lg:mb-8 lg:text-2xl">
+        Monitor <br className="hidden lg:block" />
+        Steam
       </p>
-      <label htmlFor="active-user" className="sr-only">
-        Perfil Steam ativo
-      </label>
+      <nav
+        aria-label="Seções"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[var(--border)] bg-[var(--surface)] px-1 pt-1 pb-safe lg:static lg:flex lg:flex-col lg:border-0 lg:bg-transparent lg:p-0"
+      >
+        {NAV.map((item) => {
+          const active = item.to === `/${page}`;
+          return (
+            <div key={item.to} className="min-w-0">
+              <Link
+                to={item.to}
+                aria-label={item.label}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold leading-tight lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-2 lg:text-base ${
+                  active
+                    ? "text-[var(--accent)]"
+                    : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                }`}
+              >
+                <Icon path={item.icon} className="h-5 w-5 shrink-0" />
+                <span className="lg:hidden">{item.short}</span>
+                <span className="hidden lg:inline">{item.label}</span>
+              </Link>
+              {item.to === "/deadlock" && (
+                <ul className="hidden lg:block">
+                  {DEADLOCK_NAV.map((sub) => {
+                    const on = active && sub.area === area;
+                    return (
+                      <li key={sub.to}>
+                        <Link
+                          to={sub.to}
+                          aria-current={on ? "true" : undefined}
+                          className={`flex min-h-9 items-center rounded-xl pl-10 text-sm font-semibold ${
+                            on
+                              ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                              : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
       <select
-        id="active-user"
         value={activeUserId}
         onChange={(e) => onSelectUser(e.target.value)}
         aria-label="Perfil Steam ativo"
-        className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-bold text-[var(--text)] outline-none focus:border-[var(--accent)]"
+        className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] sm:ml-auto sm:max-w-72 lg:mb-2 lg:ml-0 lg:mt-auto lg:max-w-none lg:flex-none"
       >
         {users.map((u) => (
           <option key={u.id} value={u.id}>
-            {u.name} · {u.steamId}
+            {u.name}
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        onClick={onOpenProfiles}
-        aria-label="Perfis"
-        className={topBarButton}
-      >
+      <button type="button" onClick={onOpenProfiles} aria-label="Perfis" className={railButton}>
         <Icon path={ICONS.users} />
-        <span className="hidden sm:inline">Perfis</span>
+        <span className="hidden lg:inline">Perfis</span>
       </button>
       {authUser?.role === "admin" && (
-        <Link to="/usuarios" aria-label="Usuários" className={topBarButton}>
+        <Link to="/usuarios" aria-label="Usuários" className={railButton}>
           <Icon path={ICONS.shield} />
-          <span className="hidden sm:inline">Usuários</span>
+          <span className="hidden lg:inline">Usuários</span>
         </Link>
       )}
       {authUser && (
@@ -397,41 +452,21 @@ function TopBar({
           onClick={onLogout}
           title={`Sair da conta ${authUser.email}`}
           aria-label="Sair"
-          className={topBarButton}
+          className={railButton}
         >
           <Icon path={ICONS.logout} />
-          <span className="hidden sm:inline">Sair</span>
+          <span className="hidden lg:inline">Sair</span>
         </button>
       )}
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page shell — full-bleed page (no outer container): every screen sits
-// directly on the page background, with a subtle fixed Steam watermark
-// behind it. The watermark uses the theme text color at very low opacity,
-// so it reads as a dark mark in the light theme and a light mark in dark.
-// ---------------------------------------------------------------------------
-
-function SteamWatermark() {
+function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-      <SteamMark className="absolute -right-24 -top-24 h-[420px] w-[420px] text-[var(--text)] opacity-[0.05]" />
-      <SteamMark className="absolute -bottom-32 -left-32 h-[480px] w-[480px] text-[var(--text)] opacity-[0.04]" />
-    </div>
-  );
-}
-
-function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return (
-    <div className="relative min-h-screen overflow-x-clip bg-[var(--bg)]">
-      <SteamWatermark />
-      <main
-        className={`relative mx-auto w-full px-4 pt-4 sm:px-6 ${
-          wide ? "max-w-5xl pb-28 sm:pb-16" : "max-w-xl pb-10"
-        }`}
-      >
+    <div className="min-h-dvh lg:flex">
+      {rail}
+      <main className={`w-full min-w-0 px-4 sm:px-8 ${rail ? "max-w-[1240px] pb-28 pt-5 lg:px-10 lg:pb-16 lg:pt-8" : "py-10"}`}>
         {children}
       </main>
     </div>
@@ -470,7 +505,7 @@ function ApiKeyForm({
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="Cola a chave aqui"
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 font-mono text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
         />
         <p className="mt-1.5 text-sm text-[var(--dim)]">
           Cria grátis em{" "}
@@ -522,7 +557,7 @@ function KeyNeeded({
           ? `A chave salva pro perfil ${user.name} não foi aceita pela Steam. Cola uma chave válida abaixo pra conectar de novo.`
           : "Monitor, Card, Biblioteca e Conquistas precisam dela. O servidor não tem uma chave configurada, então cada perfil usa a sua."}
       </p>
-      <div className="mt-5 rounded-3xl bg-[var(--surface)] p-5">
+      <div className="mt-5 py-3">
         <ApiKeyForm onSaved={onKeySaved} />
       </div>
       <p className="mt-4 text-sm text-[var(--dim)]">
@@ -571,46 +606,6 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
-const NAV = [
-  { to: "/", label: "Monitor", short: "Monitor", icon: ICONS.chart },
-  { to: "/card", label: "Card", short: "Card", icon: ICONS.card },
-  { to: "/biblioteca", label: "Biblioteca", short: "Jogos", icon: ICONS.book },
-  { to: "/conquistas", label: "Conquistas", short: "Troféus", icon: ICONS.trophy },
-  { to: "/comparar", label: "Comparar", short: "Comparar", icon: ICONS.scale },
-  { to: "/deadlock", label: "Deadlock", short: "Deadlock", icon: ICONS.gamepad },
-];
-
-/** Barra embaixo no celular, no topo em telas maiores. */
-function MainNav({ current }: { current: string }) {
-  return (
-    <nav
-      aria-label="Seções"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[var(--border)] bg-[var(--surface)] px-1 pt-1 pb-safe sm:static sm:mt-4 sm:gap-1 sm:rounded-[20px] sm:border-0 sm:p-1"
-    >
-      {NAV.map((item) => {
-        const active = item.to === current;
-        return (
-          <Link
-            key={item.to}
-            to={item.to}
-            aria-label={item.label}
-            aria-current={active ? "page" : undefined}
-            className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-extrabold leading-tight sm:min-h-11 sm:flex-row sm:gap-1.5 sm:text-sm ${
-              active
-                ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
-            }`}
-          >
-            <Icon path={item.icon} className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" />
-            <span className="sm:hidden">{item.short}</span>
-            <span className="hidden sm:inline">{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
 function ProfileHeader({
   dashboard,
   updating,
@@ -629,11 +624,11 @@ function ProfileHeader({
           <img
             src={profile.avatarUrl}
             alt=""
-            className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-[var(--accent)]"
+            className="h-12 w-12 shrink-0 rounded-xl object-cover"
           />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-black leading-tight tracking-tight text-[var(--text)]">
+          <h1 className="truncate text-xl font-black leading-tight text-[var(--text)]">
             {profile.personaName}
           </h1>
           <p className="text-sm text-[var(--dim)]">
@@ -1073,7 +1068,7 @@ export function App() {
             apiKey={activeUser.apiKey}
           />
         ) : (
-          <p className="rounded-[20px] bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
+          <p className="rounded-xl bg-[var(--surface)] px-4 py-8 text-center text-[var(--dim)]">
             Nenhum jogo na biblioteca pra gerar card ainda.
           </p>
         )}
@@ -1122,8 +1117,10 @@ export function App() {
     );
 
   return (
-    <Shell wide>
-      <TopBar
+    <Shell
+      rail={
+      <Rail
+        parts={route.parts}
         users={users}
         activeUserId={activeUser.id}
         onSelectUser={setActiveUserId}
@@ -1131,12 +1128,11 @@ export function App() {
         authUser={authUser}
         onLogout={() => void handleLogout()}
       />
-      <MainNav current={`/${page}`} />
-      <div className="mt-5">
-        <ScreenBoundary key={page}>
-          <Suspense fallback={<p className="py-10 text-center text-[var(--dim)]">Abrindo…</p>}>{content}</Suspense>
-        </ScreenBoundary>
-      </div>
+      }
+    >
+      <ScreenBoundary key={page}>
+        <Suspense fallback={<p className="py-10 text-center text-[var(--dim)]">Abrindo…</p>}>{content}</Suspense>
+      </ScreenBoundary>
       {profilesOpen && (
         <ProfilesModal
           users={users}

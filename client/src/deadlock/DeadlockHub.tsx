@@ -10,8 +10,9 @@ import { Tabs, deadlockPath } from "./parts";
 export default function DeadlockHub(props: MyGameProps) {
   const [, area = "", slug] = useRoute().parts;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <h1 className="sr-only">Deadlock</h1>
+      <div className="lg:hidden">
       <Tabs
         label="Áreas do Deadlock"
         items={[
@@ -21,6 +22,7 @@ export default function DeadlockHub(props: MyGameProps) {
           { to: "/deadlock/novidades", text: "Novidades", active: area === "novidades" },
         ]}
       />
+      </div>
       {area === "herois" ? <HeroesArea slug={slug} /> : area === "meta" ? <MetaTable steamId={props.steamId} /> : area === "novidades" ? <News steamId={props.steamId} /> : <MyGame {...props} />}
       <p className="text-xs leading-relaxed text-[var(--dim)]">
         Dados de partidas: API comunitária deadlock-api.com, não oficial. Partidas que ela não registrou não aparecem aqui.

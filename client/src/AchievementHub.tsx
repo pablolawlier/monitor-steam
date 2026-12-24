@@ -80,7 +80,7 @@ function AchIcon({
   if (!url) {
     return (
       <span
-        className={`${size} flex shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] font-mono text-lg font-bold text-[var(--dim)]`}
+        className={`${size} flex shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-lg font-bold text-[var(--dim)]`}
         aria-hidden="true"
       >
         {achievement.displayName.slice(0, 1).toUpperCase()}
@@ -349,7 +349,7 @@ export function AchievementHub({
           levar alguns segundos.
         </p>
       ) : err instanceof ApiError ? (
-        <div className="rounded-3xl bg-[var(--surface)] p-5">
+        <div className="py-3">
           <p role="alert" className="text-sm font-semibold text-[var(--red)]">
             {err.code === "missing_api_key"
               ? "Falta a chave da API da Steam pra ler as conquistas. Conecta a chave do perfil pra ver o hub."
@@ -364,7 +364,7 @@ export function AchievementHub({
           </button>
         </div>
       ) : err instanceof Error ? (
-        <div className="rounded-3xl bg-[var(--surface)] p-5">
+        <div className="py-3">
           <p role="alert" className="text-sm font-semibold text-[var(--red)]">
             {err.message}
           </p>
@@ -379,7 +379,7 @@ export function AchievementHub({
       ) : stats ? (
         <>
           {/* Resumo */}
-          <section aria-label="Resumo das conquistas" className="rounded-3xl bg-[var(--surface)] p-5">
+          <section aria-label="Resumo das conquistas" className="py-3">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 {/* Percentual em fonte proporcional (Archivo): em mono, a
@@ -392,7 +392,7 @@ export function AchievementHub({
                 </p>
               </div>
               <div>
-                <p className="font-mono text-2xl font-bold leading-tight text-[var(--text)]">
+                <p className="wide text-2xl font-extrabold leading-tight text-[var(--text)]">
                   {stats.perfect.length}
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-[var(--dim)]">
@@ -401,7 +401,7 @@ export function AchievementHub({
                 </p>
               </div>
               <div>
-                <p className="font-mono text-2xl font-bold leading-tight text-[var(--text)]">
+                <p className="wide text-2xl font-extrabold leading-tight text-[var(--text)]">
                   {stats.rarityPointsTotal.toLocaleString("pt-BR")}
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-[var(--dim)]">
@@ -409,7 +409,7 @@ export function AchievementHub({
                 </p>
               </div>
               <div>
-                <p className="font-mono text-2xl font-bold leading-tight text-[var(--text)]">
+                <p className="wide text-2xl font-extrabold leading-tight text-[var(--text)]">
                   {stats.almost.length}
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-[var(--dim)]">
@@ -432,7 +432,7 @@ export function AchievementHub({
           {/* Jogos analisados — a lista que faltava: cada jogo com arte,
               desbloqueadas/total e % com barra. Sem dados vão no fim, com
               o nome resolvido e o motivo. */}
-          <section aria-label="Jogos analisados" className="rounded-3xl bg-[var(--surface)] p-5">
+          <section aria-label="Jogos analisados" className="py-3">
             <SectionTitle
               right={
                 <label className="flex items-center gap-2 text-xs font-semibold text-[var(--dim)]">
@@ -466,7 +466,7 @@ export function AchievementHub({
                       </p>
                     </div>
                     {g.pct === 100 && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
                         <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
                         Perfeito
                       </span>
@@ -500,7 +500,7 @@ export function AchievementHub({
                           {g.error ?? "Este jogo não tem conquistas na Steam."}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--dim)]">
+                      <span className="shrink-0 rounded-lg bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-bold text-[var(--dim)]">
                         sem dados
                       </span>
                     </li>
@@ -512,10 +512,10 @@ export function AchievementHub({
 
           {/* Jogos perfeitos */}
           {stats.perfect.length > 0 && (
-            <section aria-label="Jogos perfeitos" className="rounded-3xl bg-[var(--surface)] p-5">
+            <section aria-label="Jogos perfeitos" className="py-3">
               <SectionTitle
                 right={
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
                     <Icon path={ICONS.trophy} className="h-3.5 w-3.5" />
                     100%
                   </span>
@@ -544,7 +544,7 @@ export function AchievementHub({
 
           {/* Quase lá */}
           {stats.almost.length > 0 && (
-            <section aria-label="Jogos quase lá" className="rounded-3xl bg-[var(--surface)] p-5">
+            <section aria-label="Jogos quase lá" className="py-3">
               <SectionTitle>Quase lá — falta pouco pra fechar</SectionTitle>
               <ul className="space-y-4">
                 {stats.almost.map((g) => {
@@ -577,7 +577,7 @@ export function AchievementHub({
 
           {/* Conquista mais rara */}
           {stats.rarest && (
-            <section aria-label="Conquista mais rara" className="rounded-3xl bg-[var(--surface)] p-5">
+            <section aria-label="Conquista mais rara" className="py-3">
               <SectionTitle>Conquista mais rara da conta</SectionTitle>
               <div className="flex items-start gap-3">
                 <AchIcon achievement={stats.rarest.achievement} size="h-16 w-16" />
@@ -594,7 +594,7 @@ export function AchievementHub({
                   <p className="mt-2 text-sm font-bold text-[var(--text)]">
                     Só {formatGlobalPct(stats.rarest.achievement.globalPct!)} dos jogadores têm
                     essa conquista
-                    <span className="ml-2 rounded-full bg-[var(--amber)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--on-status)]">
+                    <span className="ml-2 rounded-lg bg-[var(--amber)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-status)]">
                       +{rarityPoints(stats.rarest.achievement.globalPct)} pts
                     </span>
                   </p>
@@ -605,7 +605,7 @@ export function AchievementHub({
 
           {/* Próximas fáceis */}
           {stats.easyNext.length > 0 && (
-            <section aria-label="Próximas conquistas fáceis" className="rounded-3xl bg-[var(--surface)] p-5">
+            <section aria-label="Próximas conquistas fáceis" className="py-3">
               <SectionTitle>Próximas fáceis — fecha esses jogos logo</SectionTitle>
               <p className="-mt-1 mb-3 text-sm text-[var(--dim)]">
                 Conquistas que muita gente já tem, em jogos que você tá quase zerando — as mais
