@@ -6,7 +6,8 @@
 // Contrato completo em docs/AUTH-ARCHITECTURE.md, seção 4.
 //
 // Ops públicas (sem sessão): register, login.
-// Ops com sessão: logout, me, sync-profiles.
+// Ops com sessão: logout, me, sync-profiles, save-steam-key,
+// delete-steam-key.
 // Ops só de admin: list-users, approve, reject, set-role, create-reset.
 // Senha: reset-password (com o token do link). Avisos: alerts-get/save/remove.
 //
@@ -16,9 +17,19 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDiscordWebhook, loadAlerts, removeAlerts, saveAlerts, sendDiscord } from "../server/alerts.js";
 import {
+  deleteStoredSteamKey,
+  isValidSteamApiKey,
+  saveStoredSteamKey,
+  SteamKeyError,
+  steamKeyRedisKey,
+  steamKeysConfigured,
+  verifySteamKey,
+} from "../server/steamKeys.js";
+import {
   KvError,
   kvCommand,
   kvConfigured,
+  kvDel,
   kvGet,
   kvMGet,
   kvSAdd,
@@ -321,9 +332,26 @@ async function handleMe(
 ): Promise<{ status: number; json: unknown; setCookie?: string }> {
   const user = await requireSession(req);
   const synced = await loadProfiles(user.id);
+  // Presença da chave guardada por perfil (uma leitura só). O valor
+  // da chave nunca sai do servidor — só o booleano.
+  let hasKey: boolean[] = synced.profiles.map(() => false);
+  if (synced.profiles.length > 0) {
+    try {
+      const raws = await kvMGet(
+        ...synced.profiles.map((p) => steamKeyRedisKey(user.id, p.steamId)),
+      );
+      hasKey = raws.map((r) => r !== null);
+    } catch {
+      hasKey = synced.profiles.map(() => false);
+    }
+  }
+  const profiles = synced.profiles.map((p, i) => ({
+    ...p,
+    hasStoredKey: hasKey[i] ?? false,
+  }));
   return {
     status: 200,
-    json: { user: toPublicUser(user), profiles: synced.profiles, activeId: synced.activeId },
+    json: { user: toPublicUser(user), profiles, activeId: synced.activeId },
   };
 }
 
@@ -351,9 +379,80 @@ async function handleSyncProfiles(
   if (activeId !== null && !profiles.some((p) => p.id === activeId)) {
     return { status: 400, json: errBody("invalid_profiles", "activeId precisa ser um dos ids dos perfis, ou null.") };
   }
+  const oldProfiles = (await loadProfiles(user.id)).profiles;
   const record: SyncedProfiles = { profiles, activeId, updatedAt: new Date().toISOString() };
   await kvSet(profilesKey(user.id), JSON.stringify(record));
+  // Higiene: perfil removido da lista não deixa a chave guardada órfã.
+  const removed = oldProfiles.filter((p) => !profiles.some((n) => n.steamId === p.steamId));
+  if (removed.length > 0) {
+    await kvDel(...removed.map((p) => steamKeyRedisKey(user.id, p.steamId))).catch(() => 0);
+  }
   return { status: 200, json: { profiles, activeId } };
+}
+
+// --- Chave da Steam guardada na conta (server/steamKeys.ts) -------------
+
+async function handleSaveSteamKey(
+  body: Record<string, unknown>,
+  req: VercelRequest,
+): Promise<{ status: number; json: unknown; setCookie?: string }> {
+  const user = await requireSession(req);
+  const steamId = asString(body.steamId);
+  const apiKey = asString(body.apiKey);
+  if (!steamId || !isValidSteamId(steamId)) {
+    return { status: 400, json: errBody("invalid_steamid", "O SteamID precisa ter 17 dígitos.") };
+  }
+  if (!apiKey || !isValidSteamApiKey(apiKey.trim())) {
+    return {
+      status: 400,
+      json: errBody("invalid_api_key", "A chave da API da Steam precisa ter 32 caracteres hexadecimais."),
+    };
+  }
+  if (!steamKeysConfigured()) {
+    return {
+      status: 503,
+      json: errBody(
+        "key_storage_not_configured",
+        "O servidor não está configurado para guardar chaves da Steam — a chave continua valendo só neste navegador.",
+      ),
+    };
+  }
+  // Verifica contra a Steam antes de guardar: chave inválida não persiste.
+  const check = await verifySteamKey(apiKey.trim(), steamId);
+  if (check === "invalid") {
+    return {
+      status: 400,
+      json: errBody("invalid_api_key", "A Steam não aceitou essa chave. Confere e tenta de novo."),
+    };
+  }
+  if (check === "unavailable") {
+    return {
+      status: 502,
+      json: errBody("steam_unavailable", "Não consegui verificar a chave com a Steam agora — tenta de novo em instantes."),
+    };
+  }
+  try {
+    await saveStoredSteamKey(user.id, steamId, apiKey.trim());
+  } catch (e) {
+    if (e instanceof SteamKeyError && e.code === "key_storage_not_configured") {
+      return { status: 503, json: errBody("key_storage_not_configured", "O servidor não está configurado para guardar chaves da Steam.") };
+    }
+    throw e;
+  }
+  return { status: 200, json: { ok: true, steamId, hasStoredKey: true } };
+}
+
+async function handleDeleteSteamKey(
+  body: Record<string, unknown>,
+  req: VercelRequest,
+): Promise<{ status: number; json: unknown; setCookie?: string }> {
+  const user = await requireSession(req);
+  const steamId = asString(body.steamId);
+  if (!steamId || !isValidSteamId(steamId)) {
+    return { status: 400, json: errBody("invalid_steamid", "O SteamID precisa ter 17 dígitos.") };
+  }
+  await deleteStoredSteamKey(user.id, steamId);
+  return { status: 200, json: { ok: true, steamId, hasStoredKey: false } };
 }
 
 interface AdminUserRow extends PublicUser {
@@ -595,6 +694,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         break;
       case "sync-profiles":
         out = await handleSyncProfiles(body, req);
+        break;
+      case "save-steam-key":
+        out = await handleSaveSteamKey(body, req);
+        break;
+      case "delete-steam-key":
+        out = await handleDeleteSteamKey(body, req);
         break;
       case "list-users":
         out = await handleListUsers(req);

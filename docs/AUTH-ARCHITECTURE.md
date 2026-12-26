@@ -253,14 +253,14 @@ interface AuthUser {
 
 ### 3.6 O que NÃO vai para o servidor
 
-- **A chave da API da Steam de cada perfil NUNCA vai para o
-  servidor** (nem em `sync-profiles` — o servidor ignora qualquer
-  campo `apiKey` que chegar). Ela continua só no `localStorage` de
-  cada navegador, como hoje. O servidor guarda só `{id, name,
-  steamId}` por perfil. Consequência honesta: num aparelho novo, os
-  perfis sincronizam (nome + SteamID), mas a chave da Steam precisa
-  ser colada de novo se o servidor não tiver `STEAM_API_KEY`
-  configurada — igual ao comportamento atual por aparelho.
+- **A chave da API da Steam em texto aberto NUNCA vai para o servidor**
+  (nem em `sync-profiles` — o servidor ignora qualquer campo `apiKey`
+  que chegar). Desde 26/12/2026 ela PODE ser guardada na conta, mas só
+  criptografada (AES-256-GCM, `server/steamKeys.ts`, via
+  `save-steam-key` — ver seção 4.2): o servidor guarda só o valor
+  cifrado em `msauth:steamkey:<accountId>:<steamId>`, e o cliente só
+  recebe `hasStoredKey: boolean`. Sem a op, a chave continua só no
+  `localStorage` de cada navegador, como antes.
 - O token do Redis (`KV_REST_API_TOKEN`) nunca aparece em log, em
   resposta ou no cliente.
 
@@ -367,12 +367,16 @@ Request: `{ "op": "me" }` → `200`:
 ```json
 { "user": { "…PublicUser…" },
   "profiles": [ { "id": "pabim", "name": "Pabim",
-                  "steamId": "76561199009613828" } ],
+                  "steamId": "76561199009613828",
+                  "hasStoredKey": true } ],
   "activeId": "pabim" }
 ```
 
 - `profiles`/`activeId` vêm de `msauth:profiles:<userId>`; sem
   sincronização prévia, `profiles: []`, `activeId: null`.
+- `hasStoredKey` diz se a conta tem uma chave da Steam guardada para
+  aquele perfil (ver `save-steam-key` abaixo) — o valor da chave nunca
+  volta do servidor.
 - Sem sessão → `401 not_authenticated`; conta pendente/rejeitada →
   `403 account_pending` / `403 account_rejected` (a revalidação da
   seção 3.3).
@@ -393,12 +397,52 @@ Request:
   precisa ser um dos ids (ou `null`). Senão `400
   invalid_profiles`.
 - **Qualquer campo `apiKey` no request é ignorado e descartado** —
-  o servidor nunca persiste chave da Steam.
+  a chave da Steam só é persistida por `save-steam-key` (abaixo),
+  nunca por aqui.
 - Grava `msauth:profiles:<userId>` (sobrescreve; `updatedAt` = hora
   da escrita) → `200` com o mesmo `{ profiles, activeId }`
   guardado.
+- Remover um perfil da lista apaga a chave guardada dele
+  (`msauth:steamkey:<userId>:<steamId>`), para não deixar segredo órfão.
 - O cliente chama após o login (merge, seção 5) e sempre que o
   usuário adicionar/remover/renomear um perfil local.
+
+#### `save-steam-key` / `delete-steam-key` — chave da Steam guardada na conta (26/12/2026, exige sessão)
+
+Request: `{ "op": "save-steam-key", "steamId": "…", "apiKey": "…" }`
+→ `200 { ok: true, steamId, hasStoredKey: true }`.
+Request: `{ "op": "delete-steam-key", "steamId": "…" }`
+→ `200 { ok: true, steamId, hasStoredKey: false }` (idempotente).
+
+- **Criptografia (`server/steamKeys.ts`):** AES-256-GCM, chave derivada
+  por SHA-256 de `process.env.STEAM_KEY_ENCRYPTION_SECRET` (segredo
+  aleatório de 32 bytes, base64, só como variável de ambiente no
+  Vercel — tipo `sensitive`, Production + Preview; nunca em código,
+  arquivo ou commit). IV aleatório de 16 bytes por chave. Formato
+  versionado: `v1:<iv base64url>:<ciphertext+tag base64url>`.
+  Sem o segredo → `503 key_storage_not_configured` e o comportamento
+  antigo (chave só no navegador) continua.
+- **Onde fica:** `msauth:steamkey:<accountId>:<steamId>` no mesmo Redis
+  do login. Uma chave por perfil Steam da conta; o valor nunca volta
+  ao cliente — `me` só devolve `hasStoredKey`.
+- **Verificação antes de guardar:** o servidor chama
+  `GetPlayerSummaries` com a chave; chave recusada (401/403) → `400
+  invalid_api_key` e nada é guardado; formato fora de 32 hex → `400
+  invalid_api_key`; Steam sem responder → `502 steam_unavailable`.
+- **Resolução (`api/steam.ts`):** apiKey explícita no corpo → chave
+  guardada da conta da sessão para aquele `steamId` → env
+  `STEAM_API_KEY`. A busca é sempre restrita à conta logada: a chave
+  guardada de um usuário nunca é usada para buscar dados de outro
+  usuário (na comparação, cada coluna continua usando a chave de quem
+  está vendo). Exceção: o `resolve` de nome vanity não tem `steamId`
+  ainda — valem só corpo e env.
+- **Perda do segredo:** se `STEAM_KEY_ENCRYPTION_SECRET` for apagado
+  ou trocado, as chaves guardadas viram lixo indecifrável (o load
+  devolve null) e cada usuário cola a chave de novo, uma vez. O
+  segredo é o único dado sem o qual as chaves guardadas não valem nada
+  — tratá-lo como credencial.
+- **Custo:** uma chave cifrada tem ~100 bytes; uma leitura a mais no
+  Redis por chamada da Steam. Plano gratuito cobre com folga.
 
 #### `list-users` — painel do admin (só admin)
 
@@ -503,13 +547,16 @@ Hoje os perfis vivem só em `localStorage` (`monitor-steam:users`,
 `monitor-steam:active-user`), com o Pabim pré-carregado
 (`76561199009613828`). Para o Pablo ver os perfis dos amigos, o
 cliente passa a espelhar essa lista no servidor — sem mudar o que o
-usuário vê, e sem nunca enviar a chave da Steam.
+usuário vê, e sem enviar a chave da Steam no `sync-profiles` (a chave
+só vai ao servidor pela op própria, `save-steam-key`, criptografada —
+ver seção 4.2).
 
 **Regras atuais (`client/src/profiles.ts`):**
 
 1. **Uma lista por conta** em `monitor-steam:users:<accountId>`. No login,
    a lista do servidor manda: perfil removido em outro aparelho não volta.
-   A `apiKey` vem sempre do navegador.
+   A `apiKey` vem do navegador; `hasStoredKey` vem do servidor (diz se
+   há uma chave guardada na conta para o perfil).
 2. **Mudança local** (adicionar/remover/renomear/trocar) é gravada com
    `dirty: true` e enviada por `sync-profiles`; `dirty` cai quando o
    servidor confirma. Só uma lista `dirty` é unida à do servidor.
@@ -517,9 +564,11 @@ usuário vê, e sem nunca enviar a chave da Steam.
    ainda houver mudança pendente, a lista fica, sem as chaves). A lista
    antiga, sem conta (`monitor-steam:users`), é adotada uma única vez: pela
    sessão já aberta ou, após um login, se a pessoa confirmar.
-4. **Trocar de aparelho:** os perfis descem do servidor; a chave da
-   Steam (se o servidor não tiver `STEAM_API_KEY`) precisa ser colada
-   de novo naquele aparelho — comportamento documentado, não bug.
+4. **Trocar de aparelho:** os perfis descem do servidor; com uma chave
+   guardada na conta (`save-steam-key`), o Monitor/Card/Biblioteca/
+   Conquistas funcionam sem colar a chave de novo — o servidor resolve
+   a guardada. Sem chave guardada (e sem `STEAM_API_KEY` no servidor),
+   a chave precisa ser colada de novo naquele aparelho.
 5. O `localStorage` continua sendo o cache local (o app funciona
    offline da sincronização se o `sync-profiles` falhar — falhar
    aberto no cliente, com aviso discreto; nunca travar o app por

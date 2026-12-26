@@ -1,7 +1,10 @@
 // Monitor Steam — perfis Steam salvos neste navegador, separados por conta.
 //
 // O servidor é a fonte da lista de perfis; o navegador guarda por conta a
-// chave da Steam (que nunca sobe) e as mudanças ainda não sincronizadas.
+// chave da Steam e as mudanças ainda não sincronizadas. Desde 26/12/2026
+// a chave também pode viver guardada na conta (criptografada no servidor,
+// `hasStoredKey`): nesse caso ela vale em qualquer aparelho, e a cópia
+// do navegador continua funcionando como antes.
 
 import type { SteamProfileRef } from "./auth";
 
@@ -10,6 +13,8 @@ export interface SteamUser {
   name: string;
   steamId: string;
   apiKey?: string;
+  /** True quando a conta tem uma chave guardada para este perfil. */
+  hasStoredKey?: boolean;
 }
 
 export interface StoredProfiles {
@@ -103,7 +108,8 @@ export function clearLegacyProfiles(): void {
 /**
  * Lista da conta logada. A do servidor manda: perfil removido em outro
  * aparelho não volta. Só mudanças locais pendentes (`dirty`) entram na
- * união. A chave da Steam vem sempre do navegador.
+ * união. A chave da Steam vem do navegador; `hasStoredKey` vem do
+ * servidor (diz se há uma chave guardada na conta para o perfil).
  */
 export function mergeProfiles(
   server: { profiles: SteamProfileRef[]; activeId: string | null },
@@ -116,7 +122,13 @@ export function mergeProfiles(
   };
   for (const p of server.profiles) {
     const apiKey = local?.users.find((u) => u.steamId === p.steamId)?.apiKey;
-    add({ id: p.id, name: p.name, steamId: p.steamId, ...(apiKey ? { apiKey } : {}) });
+    add({
+      id: p.id,
+      name: p.name,
+      steamId: p.steamId,
+      ...(apiKey ? { apiKey } : {}),
+      ...(p.hasStoredKey ? { hasStoredKey: true } : {}),
+    });
   }
   if (local && (local.dirty || users.length === 0)) local.users.forEach(add);
   if (users.length === 0) users.push(seed);

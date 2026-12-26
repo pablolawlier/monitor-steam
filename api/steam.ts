@@ -6,8 +6,11 @@
 // store metadata (genres, description…) is cached, for days.
 //
 // Key resolution (in this order): `apiKey` from the request body, then
+// the account's stored key for that steamId (server/steamKeys.ts —
+// AES-256-GCM in Redis, never in plaintext), then
 // `process.env.STEAM_API_KEY`. The key is NEVER logged and NEVER returned
-// in any response.
+// in any response. The stored key is always scoped to the logged-in
+// account: one user's stored key is never used for another user's data.
 //
 // Ops:
 //   { op: "dashboard", steamId, apiKey? }     — profile + library + art URLs
@@ -32,7 +35,8 @@ const STORE_API = "https://store.steampowered.com/api/appdetails";
 
 // O app inteiro fica atrás do login: sem sessão aprovada, nem o
 // dashboard nem o resolve respondem (ver docs/AUTH-ARCHITECTURE.md).
-import { AuthApiError, requireSession } from "../server/authlib.js";
+import { AuthApiError, requireSession, type AuthUser } from "../server/authlib.js";
+import { loadStoredSteamKey, pickSteamApiKey } from "../server/steamKeys.js";
 
 import {
   ApiError,
@@ -194,13 +198,46 @@ function freshStatus(nowIso: string): RefreshStatus {
 // Key + input resolution
 // ---------------------------------------------------------------------------
 
-/** Body apiKey wins; otherwise the server env key. Never log the value. */
-function resolveApiKey(bodyApiKey: unknown): string | null {
-  if (typeof bodyApiKey === "string" && bodyApiKey.trim() !== "") {
-    return bodyApiKey.trim();
+/**
+ * Resolução centralizada da chave (ver docs/API-CONTRACT.md):
+ * apiKey explícita no corpo → chave guardada da conta da sessão para
+ * aquele steamId → STEAM_API_KEY do ambiente. Sem steamId (ex.: o
+ * `resolve` de um nome vanity, que ainda não tem steamId), pula o passo
+ * da chave guardada. Nunca loga o valor.
+ */
+async function resolveApiKey(
+  bodyApiKey: unknown,
+  steamId: string | null,
+  user: AuthUser,
+): Promise<string | null> {
+  const explicit =
+    typeof bodyApiKey === "string" && bodyApiKey.trim() !== "" ? bodyApiKey.trim() : null;
+  let stored: string | null = null;
+  if (steamId) {
+    // Falha ao ler o Redis não pode derrubar a chamada: a env ainda
+    // pode resolver. O load já devolve null sem segredo.
+    stored = await loadStoredSteamKey(user.id, steamId).catch(() => null);
   }
   const envKey = process.env.STEAM_API_KEY;
-  return envKey && envKey.trim() !== "" ? envKey.trim() : null;
+  const env = envKey && envKey.trim() !== "" ? envKey.trim() : null;
+  return pickSteamApiKey(explicit, stored, env);
+}
+
+function requireApiKey(
+  bodyApiKey: unknown,
+  steamId: string | null,
+  user: AuthUser,
+): Promise<string> {
+  return resolveApiKey(bodyApiKey, steamId, user).then((key) => {
+    if (!key) {
+      throw new ApiError(
+        400,
+        "missing_api_key",
+        "Falta a chave da API da Steam: informa apiKey no corpo da requisição, salva uma chave na sua conta ou configura STEAM_API_KEY no servidor.",
+      );
+    }
+    return key;
+  });
 }
 
 function requireSteamId(value: unknown): string {
@@ -211,18 +248,6 @@ function requireSteamId(value: unknown): string {
     );
   }
   return value.trim();
-}
-
-function requireApiKey(bodyApiKey: unknown): string {
-  const key = resolveApiKey(bodyApiKey);
-  if (!key) {
-    throw new ApiError(
-      400,
-      "missing_api_key",
-      "Falta a chave da API da Steam: informa apiKey no corpo da requisição ou configura STEAM_API_KEY no servidor.",
-    );
-  }
-  return key;
 }
 
 async function resolveSteamId(input: string, apiKey: string): Promise<string> {
@@ -326,9 +351,9 @@ async function storeMeta(appid: number): Promise<StoreMeta | null> {
   }
 }
 
-async function handleDashboard(body: Record<string, unknown>): Promise<DashboardResponse> {
+async function handleDashboard(body: Record<string, unknown>, user: AuthUser): Promise<DashboardResponse> {
   const steamId = requireSteamId(body.steamId);
-  const apiKey = requireApiKey(body.apiKey);
+  const apiKey = await requireApiKey(body.apiKey, steamId, user);
   const nowIso = new Date().toISOString();
   const signal = timeoutSignal(25000);
 
@@ -467,9 +492,9 @@ interface AchievementsResponse {
   error: string | null;
 }
 
-async function handleAchievements(body: Record<string, unknown>): Promise<AchievementsResponse> {
+async function handleAchievements(body: Record<string, unknown>, user: AuthUser): Promise<AchievementsResponse> {
   const steamId = requireSteamId(body.steamId);
-  const apiKey = requireApiKey(body.apiKey);
+  const apiKey = await requireApiKey(body.apiKey, steamId, user);
   const appid = Number(body.appid);
   if (!Number.isInteger(appid) || appid <= 0) {
     throw badRequest("invalid_appid", "Informa um appid válido (número inteiro positivo).");
@@ -613,9 +638,9 @@ async function resolveAppName(appid: number): Promise<string> {
   }
 }
 
-async function handleAchievementsHub(body: Record<string, unknown>): Promise<AchievementsHubResponse> {
+async function handleAchievementsHub(body: Record<string, unknown>, user: AuthUser): Promise<AchievementsHubResponse> {
   const steamId = requireSteamId(body.steamId);
-  const apiKey = requireApiKey(body.apiKey);
+  const apiKey = await requireApiKey(body.apiKey, steamId, user);
   const rawAppids = Array.isArray(body.appids) ? body.appids : [];
   const appids = [...new Set(rawAppids.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20);
   if (appids.length === 0) {
@@ -838,9 +863,9 @@ async function fetchFriendList(
   return json.friendslist?.friends ?? [];
 }
 
-async function handleFriends(body: Record<string, unknown>): Promise<FriendsResponse> {
+async function handleFriends(body: Record<string, unknown>, user: AuthUser): Promise<FriendsResponse> {
   const steamId = requireSteamId(body.steamId);
-  const apiKey = requireApiKey(body.apiKey);
+  const apiKey = await requireApiKey(body.apiKey, steamId, user);
   const signal = timeoutSignal(25000);
 
   const entries = await fetchFriendList(steamId, apiKey, signal);
@@ -887,7 +912,7 @@ async function handleFriends(body: Record<string, unknown>): Promise<FriendsResp
 // op: resolve
 // ---------------------------------------------------------------------------
 
-async function handleResolve(body: Record<string, unknown>): Promise<{ steamId: string }> {
+async function handleResolve(body: Record<string, unknown>, user: AuthUser): Promise<{ steamId: string }> {
   const input = typeof body.input === "string" ? body.input : "";
   if (!input.trim()) {
     throw badRequest("missing_input", "Cola o link do seu perfil Steam.");
@@ -901,7 +926,9 @@ async function handleResolve(body: Record<string, unknown>): Promise<{ steamId: 
     return { steamId: await resolveSteamId(trimmed, "") };
   }
   // Vanity (/id/ name or bare name) needs a key to call ResolveVanityURL.
-  const apiKey = resolveApiKey(body.apiKey);
+  // Sem steamId ainda, a chave guardada não pode ser resolvida aqui:
+  // vale a explícita no corpo ou a env do servidor.
+  const apiKey = await resolveApiKey(body.apiKey, null, user);
   if (!apiKey) {
     throw new ApiError(
       400,
@@ -932,8 +959,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // Portão de login: exige sessão válida e conta aprovada antes de
   // qualquer op (401 sem sessão, 403 conta pendente/rejeitada, 503 sem
   // o banco de contas — o mesmo envelope de erro do resto da API).
+  // O usuário da sessão segue para os handlers: a chave guardada é
+  // sempre resolvida dentro da conta dele.
+  let sessionUser: AuthUser;
   try {
-    await requireSession(req);
+    sessionUser = await requireSession(req);
   } catch (e) {
     if (e instanceof AuthApiError) {
       res.status(e.status).json({ error: { code: e.code, message: e.message } });
@@ -950,19 +980,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const op = typeof body.op === "string" ? body.op : "";
     switch (op) {
       case "dashboard":
-        res.status(200).json(await handleDashboard(body));
+        res.status(200).json(await handleDashboard(body, sessionUser));
         return;
       case "achievements":
-        res.status(200).json(await handleAchievements(body));
+        res.status(200).json(await handleAchievements(body, sessionUser));
         return;
       case "achievements-hub":
-        res.status(200).json(await handleAchievementsHub(body));
+        res.status(200).json(await handleAchievementsHub(body, sessionUser));
         return;
       case "friends":
-        res.status(200).json(await handleFriends(body));
+        res.status(200).json(await handleFriends(body, sessionUser));
         return;
       case "resolve":
-        res.status(200).json(await handleResolve(body));
+        res.status(200).json(await handleResolve(body, sessionUser));
         return;
       default:
         res.status(400).json({

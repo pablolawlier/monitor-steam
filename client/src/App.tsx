@@ -12,8 +12,10 @@ import {
   type DashboardSnapshot,
 } from "./api";
 import {
+  authDeleteSteamKey,
   authLogout,
   authMe,
+  authSaveSteamKey,
   authSyncProfiles,
   type AuthMeResponse,
   type PublicUser,
@@ -221,7 +223,8 @@ function AddProfileForm({
           >
             steamcommunity.com/dev/apikey
           </a>{" "}
-          logado na sua conta. A chave fica salva só no seu navegador, junto com este perfil.
+          logado na sua conta. A chave fica guardada na sua conta e vale em
+          qualquer aparelho — e uma cópia fica também neste navegador.
         </p>
       </div>
       <p className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--dim)]">
@@ -251,6 +254,7 @@ function ProfilesModal({
   onSwitch,
   onRemove,
   onAdded,
+  onDeleteStoredKey,
   onClose,
   setNotice,
 }: {
@@ -259,6 +263,7 @@ function ProfilesModal({
   onSwitch: (id: string) => void;
   onRemove: (id: string) => void;
   onAdded: (user: SteamUser) => void;
+  onDeleteStoredKey: (user: SteamUser) => void;
   onClose: () => void;
   setNotice: (text: string) => void;
 }) {
@@ -294,9 +299,19 @@ function ProfilesModal({
                   </span>
                   <span className="block truncate text-xs text-[var(--dim)]">
                     {u.steamId}
-                    {u.apiKey ? " · com chave" : ""}
+                    {u.apiKey || u.hasStoredKey ? " · com chave" : ""}
                   </span>
                 </button>
+                {u.hasStoredKey && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteStoredKey(u)}
+                    title="Esquecer a chave guardada na conta (a cópia deste navegador, se houver, continua)"
+                    className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--dim)] hover:bg-[var(--surface)] hover:text-[var(--text)]"
+                  >
+                    Esquecer chave
+                  </button>
+                )}
                 {users.length > 1 && (
                   <button
                     type="button"
@@ -313,7 +328,8 @@ function ProfilesModal({
           )}
           <p className="mt-2 text-sm text-[var(--dim)]">
             Trocar de perfil recarrega o monitor, o Deadlock e as conquistas com os dados do
-            novo perfil. Cada chave fica só no navegador de quem adicionou o perfil.
+            novo perfil. A chave fica guardada na conta e vale em qualquer aparelho;
+            a cópia no navegador continua valendo também.
           </p>
         </div>
         <div>
@@ -517,7 +533,8 @@ function ApiKeyForm({
           >
             steamcommunity.com/dev/apikey
           </a>{" "}
-          logado na sua conta. A chave fica salva só no seu navegador, junto com este perfil.
+          logado na sua conta. A chave fica guardada na sua conta e vale em
+          qualquer aparelho — e uma cópia fica também neste navegador.
         </p>
       </div>
       {error && (
@@ -893,6 +910,17 @@ export function App() {
     });
     setActiveUserId(user.id);
     setProfilesOpen(false);
+    // Perfil adicionado com chave: guarda na conta também, para valer
+    // em qualquer aparelho. Falha aberta — a cópia do navegador vale.
+    if (user.apiKey) {
+      void authSaveSteamKey(user.steamId, user.apiKey)
+        .then(() => {
+          setUsers((prev) =>
+            prev.map((u) => (u.steamId === user.steamId ? { ...u, hasStoredKey: true } : u)),
+          );
+        })
+        .catch(() => undefined);
+    }
   }
 
   function removeUser(id: string) {
@@ -911,6 +939,31 @@ export function App() {
       prev.map((u) => (u.id === activeUser.id ? { ...u, apiKey } : u)),
     );
     void queryClient.invalidateQueries({ queryKey: ["dashboard", activeUser.steamId] });
+    // Guarda na conta também, para valer em qualquer aparelho. Falha
+    // aberta: se o servidor não guardar, a cópia do navegador vale e
+    // o usuário é avisado discretamente.
+    void authSaveSteamKey(activeUser.steamId, apiKey)
+      .then(() => {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === activeUser.id ? { ...u, hasStoredKey: true } : u)),
+        );
+      })
+      .catch(() => {
+        setNotice("A chave ficou salva só neste navegador — não consegui guardá-la na sua conta.");
+      });
+  }
+
+  function deleteStoredKey(user: SteamUser) {
+    void authDeleteSteamKey(user.steamId)
+      .then(() => {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === user.id ? { ...u, hasStoredKey: false } : u)),
+        );
+        setNotice(`Chave guardada do perfil ${user.name} removida da conta.`);
+      })
+      .catch(() => {
+        setNotice("Não consegui remover a chave guardada agora — tenta de novo.");
+      });
   }
 
   const dashboard = dashboardQuery.data
@@ -1140,6 +1193,7 @@ export function App() {
           onSwitch={setActiveUserId}
           onRemove={removeUser}
           onAdded={addUser}
+          onDeleteStoredKey={deleteStoredKey}
           onClose={() => setProfilesOpen(false)}
           setNotice={setNotice}
         />

@@ -78,12 +78,15 @@ export function toPublicUser(user: AuthUser): PublicUser {
   return pub;
 }
 
-/** Perfil Steam sincronizado (SEM apiKey — a chave da Steam nunca vai
- *  para o servidor; ela continua só no localStorage de cada navegador). */
+/** Perfil Steam sincronizado (SEM apiKey — o valor da chave nunca vai
+ *  para o cliente; `hasStoredKey` só diz se há uma chave guardada na
+ *  conta, ver server/steamKeys.ts). */
 export interface SteamProfileRef {
   id: string;
   name: string;
   steamId: string;
+  /** True quando a conta tem uma chave guardada para este perfil. */
+  hasStoredKey?: boolean;
 }
 
 export interface SyncedProfiles {

@@ -11,9 +11,12 @@ as mesmas funções que o cliente antigo usava e os mesmos tipos de resposta.
 
 > **Regra de ouro — chave da Steam:** a chave **nunca** aparece no código,
 > em exemplos, em logs ou em nenhuma resposta. Ela vem de
-> `process.env.STEAM_API_KEY` no servidor, ou do corpo da requisição
-> (`apiKey`) quando o usuário a digita no app. A chave do corpo nunca é
-> registrada em log e nunca é devolvida na resposta.
+> `process.env.STEAM_API_KEY` no servidor, do corpo da requisição
+> (`apiKey`) quando o usuário a digita no app, ou da chave guardada na
+> conta do usuário (criptografada com AES-256-GCM no Redis, ver
+> `server/steamKeys.ts` e a seção `POST /api/auth`). A chave do corpo
+> nunca é registrada em log e nunca é devolvida na resposta — o cliente
+> só recebe `hasStoredKey: boolean`.
 
 ## Base URL
 
@@ -26,12 +29,21 @@ Se o frontend for servido de outra origem, use `setApiBase(url)` em
 Ordem, em todos os endpoints que usam a Steam Web API:
 
 1. `apiKey` no corpo da requisição (quando informada e não vazia);
-2. `process.env.STEAM_API_KEY` (variável de ambiente do projeto Vercel);
-3. se nenhuma existir → erro `400 missing_api_key`.
+2. chave guardada da conta da sessão para aquele `steamId`
+   (`msauth:steamkey:<accountId>:<steamId>`, AES-256-GCM — ver
+   `server/steamKeys.ts`; só vale para os próprios perfis da conta
+   logada, nunca para buscar dados de outro usuário);
+3. `process.env.STEAM_API_KEY` (variável de ambiente do projeto Vercel);
+4. se nenhuma existir → erro `400 missing_api_key`.
 
 A chave do usuário digitada no app continua valendo por chamada: o cliente
 a guarda no `localStorage` dele (como o app original guardava no banco do
-espaço) e a envia em cada chamada. Nada no servidor persiste a chave.
+espaço) e a envia em cada chamada. Além disso, quando o usuário cola a
+chave no app ela também é guardada na conta (`save-steam-key`, seção
+`POST /api/auth`) — criptografada no servidor — e passa a valer em
+qualquer aparelho depois do login, sem precisar colar de novo. O
+`resolve` de nome vanity (`/id/…`) é a exceção: sem `steamId` ainda,
+a chave guardada não pode ser resolvida — valem só a do corpo e a env.
 
 ## Envelope de erro (todos os endpoints)
 
@@ -48,7 +60,8 @@ Qualquer falha de validação ou de upstream retorna HTTP ≠ 2xx com:
 
 | HTTP | `code` | Quando |
 | --- | --- | --- |
-| 400 | `missing_api_key` | sem chave (nem env, nem body) onde ela é obrigatória |
+| 400 | `missing_api_key` | sem chave (nem guardada, nem env, nem body) onde ela é obrigatória |
+| 400 | `invalid_api_key` | `save-steam-key` com chave fora do formato (32 hex) ou recusada pela Steam |
 | 400 | `invalid_steamid` | `steamId` ausente ou diferente de 17 dígitos |
 | 400 | `invalid_appid` | `appid` ausente / não inteiro positivo |
 | 400 | `invalid_account_id` | `accountId` inválido em `op=stats` |
@@ -58,6 +71,8 @@ Qualquer falha de validação ou de upstream retorna HTTP ≠ 2xx com:
 | 401 | `invalid_api_key` | Steam respondeu 401/403 — **mensagem fixa: `"chave inválida"`** |
 | 401 | `not_authenticated` | sem cookie de sessão ou sessão expirada (`/api/auth`, `/api/steam`, `/api/deadlock`) |
 | 403 | `account_pending` / `account_rejected` | conta aguardando aprovação / rejeitada pelo admin |
+| 502 | `steam_unavailable` | `save-steam-key` não conseguiu verificar a chave com a Steam (rede/timeout) — nada foi guardado |
+| 503 | `key_storage_not_configured` | `save-steam-key` sem `STEAM_KEY_ENCRYPTION_SECRET` no servidor — a chave continua valendo só no navegador |
 | 403 | `forbidden` | não-admin em op de admin (`/api/auth`) |
 | 403 | `library_not_public` | perfil público mas a biblioteca não está pública ("Detalhes do jogo") |
 | 403 | `friends_list_private` | lista de amigos privada (`op: "friends"` — "Amigos" não está público) |
@@ -438,8 +453,9 @@ Regras:
   de chave.**
 - `/id/<vanity>` ou nome vanity puro (sem `/` nem `.`, `@` inicial
   opcional) → chama `ISteamUser/ResolveVanityURL/v1`. **Precisa de chave**
-  (body `apiKey` ou env `STEAM_API_KEY`); sem ela, erro `400
-  missing_api_key` pedindo SteamID64 ou chave.
+  (body `apiKey` ou env `STEAM_API_KEY` — a chave guardada não vale aqui,
+  porque sem `steamId` ainda não dá para saber qual chave guardada usar);
+  sem ela, erro `400 missing_api_key` pedindo SteamID64 ou chave.
 - Vanity inexistente → `404 vanity_not_found`.
 
 ---
@@ -850,8 +866,10 @@ da Vercel (variáveis `KV_REST_API_URL` / `KV_REST_API_TOKEN`); sem ele,
 **qualquer op responde `503 auth_not_configured`** e ninguém entra.
 Senhas com scrypt no servidor (nunca em texto claro, nunca no cliente);
 sessões por token opaco em cookie `HttpOnly; Secure; SameSite=Lax` com
-TTL de 30 dias. Sem JWT, sem `AUTH_SECRET`. A chave da Steam **nunca**
-vai para o servidor — `sync-profiles` guarda só `{id, name, steamId}`.
+TTL de 30 dias. Sem JWT, sem `AUTH_SECRET`. A chave da Steam pode ser
+guardada na conta (`save-steam-key`, criptografada com AES-256-GCM, ver
+`server/steamKeys.ts`) — `sync-profiles` continua guardando só
+`{id, name, steamId}` e descartando qualquer `apiKey` no request.
 
 `Content-Type: application/json`. Corpo: `{ "op": "...", ... }`. Mesmo
 envelope de erro dos outros endpoints. Método ≠ POST → `405
@@ -862,8 +880,10 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `register` | público (rate limit 5/h por IP) | `{ name, email, password, steamId? }` | `201 { user }` — a primeira conta vira `admin` aprovada; as demais nascem `pending`. **Cadastro NÃO loga sozinho.** E-mail duplicado → `409 email_taken`; validação → `400 invalid_name` / `invalid_email` / `invalid_password` / `invalid_steamid` |
 | `login` | público (rate limit 10/15min por IP, 5/15min por e-mail) | `{ email, password }` | `200 { user }` + `Set-Cookie: ms_session=…`. E-mail inexistente ou senha errada → `401 invalid_credentials` (a mesma nos dois casos); pendente → `403 account_pending`; rejeitada → `403 account_rejected` |
 | `logout` | com sessão | `{}` | `200 { ok: true }` + cookie limpo; sem sessão → `401 not_authenticated` (limpa o cookie mesmo assim) |
-| `me` | com sessão aprovada | `{}` | `200 { user, profiles, activeId }` — perfis sincronizados do servidor (vazio/`null` sem sync prévio) |
-| `sync-profiles` | com sessão aprovada | `{ profiles: [{ id, name, steamId }], activeId }` | `200 { profiles, activeId }` — até 20 perfis, ids únicos, `activeId` um dos ids ou `null`; qualquer `apiKey` no request é descartada; fora das regras → `400 invalid_profiles` |
+| `me` | com sessão aprovada | `{}` | `200 { user, profiles, activeId }` — perfis sincronizados do servidor (vazio/`null` sem sync prévio); cada perfil traz `hasStoredKey: boolean` (true quando a conta tem uma chave guardada para ele — o valor nunca volta) |
+| `sync-profiles` | com sessão aprovada | `{ profiles: [{ id, name, steamId }], activeId }` | `200 { profiles, activeId }` — até 20 perfis, ids únicos, `activeId` um dos ids ou `null`; qualquer `apiKey` no request é descartada; fora das regras → `400 invalid_profiles`; remover um perfil da lista apaga a chave guardada dele |
+| `save-steam-key` | com sessão aprovada | `{ steamId, apiKey }` | `200 { ok: true, steamId, hasStoredKey: true }` — verifica a chave com a Steam (GetPlayerSummaries) antes de guardar; formato inválido ou chave recusada → `400 invalid_api_key` (nada é guardado); Steam sem responder → `502 steam_unavailable`; sem `STEAM_KEY_ENCRYPTION_SECRET` → `503 key_storage_not_configured` |
+| `delete-steam-key` | com sessão aprovada | `{ steamId }` | `200 { ok: true, steamId, hasStoredKey: false }` — remove a chave guardada do perfil (idempotente; a cópia do navegador, se houver, continua) |
 | `list-users` | só admin | `{}` | `200 { users: [{ ...PublicUser, profiles, profilesUpdatedAt }] }` — ordenado por `createdAt` crescente |
 | `approve` / `reject` | só admin | `{ userId }` | `200 { user }` — aprovar é idempotente; rejeitar não apaga (a conta fica `rejected` e pode ser aprovada depois); admin não pode rejeitar a si mesmo → `400 cannot_reject_self`; inexistente → `404 user_not_found` |
 | `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin → `400 last_admin` |
@@ -885,13 +905,18 @@ nesses endpoints precisam de um cookie de sessão (login no navegador →
 copiar o cookie). `POST /api/auth` é a única API pública.
 
 **Cliente:** `client/src/auth.ts` (`authMe`, `authLogin`,
-`authRegister`, `authLogout`, `authSyncProfiles`, `authListUsers`,
+`authRegister`, `authLogout`, `authSyncProfiles`, `authSaveSteamKey`,
+`authDeleteSteamKey`, `authListUsers`,
 `authApprove`, `authReject`, `authSetRole`, `parseSteamIdInput`) e
 `client/src/AuthViews.tsx` (telas de login/cadastro/aguardando +
 painel do admin). O `App.tsx` faz o boot por `me`, o merge dos perfis
 locais com os do servidor por `steamId` (nome do servidor vence,
-`apiKey` local é mantida) e o sync a cada mudança de perfil
-(falha aberta, com aviso discreto). O glossário de Deadlock saiu da
+`apiKey` local é mantida, `hasStoredKey` vem do servidor) e o sync a cada mudança de perfil
+(falha aberta, com aviso discreto). Quando o usuário cola uma chave no
+app, ela é guardada na conta também (`authSaveSteamKey`) e passa a valer
+em qualquer aparelho; o indicador "com chave" na lista de perfis reflete
+a chave local ou a guardada, e dá para esquecer a guardada por perfil.
+O glossário de Deadlock saiu da
 tela de chave da Steam e vive só dentro do app logado (aba Deadlock).
 Senha esquecida: o admin gera um link de uso único no painel.
 

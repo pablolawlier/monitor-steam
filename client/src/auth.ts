@@ -2,8 +2,10 @@
 //
 // A sessão vive só no cookie httpOnly `ms_session` (o navegador envia
 // sozinho por ser mesma origem); aqui só vão os dados do formulário.
-// A chave da API da Steam NUNCA passa por aqui — só {id, name, steamId}
-// sincronizam com o servidor (ver docs/AUTH-ARCHITECTURE.md, seção 5).
+// A chave da API da Steam pode ser guardada na conta (criptografada no
+// servidor, via `authSaveSteamKey`) para valer em qualquer aparelho —
+// mas o valor dela nunca volta do servidor: `me` só diz se há uma chave
+// guardada (`hasStoredKey`). Ver docs/AUTH-ARCHITECTURE.md, seção 5.
 
 import { ApiError } from "./api";
 
@@ -24,11 +26,13 @@ export interface PublicUser {
   lastLoginAt: string | null;
 }
 
-/** Perfil Steam sincronizado (SEM apiKey). */
+/** Perfil Steam sincronizado. `hasStoredKey` diz se a conta tem uma
+ *  chave da Steam guardada para este perfil — o valor nunca volta. */
 export interface SteamProfileRef {
   id: string;
   name: string;
   steamId: string;
+  hasStoredKey?: boolean;
 }
 
 export interface AuthMeResponse {
@@ -102,6 +106,33 @@ export async function authSyncProfiles(
   return postAuth<{ profiles: SteamProfileRef[]; activeId: string | null }>(
     "sync-profiles",
     { profiles, activeId },
+  );
+}
+
+/**
+ * Guarda a chave da Steam na conta (criptografada no servidor), para
+ * valer em qualquer aparelho depois do login. O servidor verifica a
+ * chave com a Steam antes de guardar; chave inválida não persiste.
+ * Erros: 400 `invalid_api_key`, 502 `steam_unavailable`,
+ * 503 `key_storage_not_configured` (aí a chave só vale neste navegador).
+ */
+export async function authSaveSteamKey(
+  steamId: string,
+  apiKey: string,
+): Promise<{ ok: boolean; steamId: string; hasStoredKey: boolean }> {
+  return postAuth<{ ok: boolean; steamId: string; hasStoredKey: boolean }>(
+    "save-steam-key",
+    { steamId, apiKey },
+  );
+}
+
+/** Remove a chave guardada do perfil (a cópia do navegador, se houver, continua). */
+export async function authDeleteSteamKey(
+  steamId: string,
+): Promise<{ ok: boolean; steamId: string; hasStoredKey: boolean }> {
+  return postAuth<{ ok: boolean; steamId: string; hasStoredKey: boolean }>(
+    "delete-steam-key",
+    { steamId },
   );
 }
 
