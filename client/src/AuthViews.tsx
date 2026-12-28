@@ -41,21 +41,44 @@ function ErrorBox({ message }: { message: string }) {
 function AuthShell({
   title,
   subtitle,
+  brand,
   children,
 }: {
   title: string;
   subtitle: string;
+  /** Marca no canto superior esquerdo; só o login usa "Monitor Deadlock". */
+  brand?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,30rem)_1fr]">
       <main className="mx-auto w-full max-w-lg px-6 py-10 lg:px-10 lg:py-14">
-        <p className="wide text-2xl font-black leading-[0.95] text-[var(--text)]">Monitor<br />Steam</p>
+        <p className="wide text-2xl font-black leading-[0.95] text-[var(--text)]">
+          {brand ?? (
+            <>
+              Monitor
+              <br />
+              Steam
+            </>
+          )}
+        </p>
         <h1 className="mt-12 text-3xl font-black leading-tight text-[var(--text)]">{title}</h1>
         <p className="mt-3 text-[var(--dim)]">{subtitle}</p>
         <div className="mt-8">{children}</div>
       </main>
-      <div aria-hidden="true" className="halftone-left hidden bg-cover bg-center lg:block" style={{ backgroundImage: `url(${posterUrl})` }} />
+      <div
+        aria-hidden="true"
+        className="halftone-left hidden lg:block"
+        style={{
+          backgroundImage: `url(${posterUrl})`,
+          /* O pôster tem 600×900: `cover` ampliava ~2,4× num painel largo e
+             borrava o logo. Em altura cheia ele rende perto de 1:1 e fica nítido. */
+          backgroundSize: "auto 100%",
+          backgroundRepeat: "no-repeat",
+          backgroundPosition: "center",
+          backgroundColor: "var(--bg)",
+        }}
+      />
     </div>
   );
 }
@@ -124,7 +147,14 @@ export function LoginScreen({
 
   return (
     <AuthShell
-      title="Entrar no Monitor Steam"
+      brand={
+        <>
+          Monitor
+          <br />
+          Deadlock
+        </>
+      }
+      title="Use seu ID Steam para acessar informações do Deadlock"
       subtitle="O acesso é só para contas aprovadas pelo administrador."
     >
       <form onSubmit={submit} className="space-y-4">
