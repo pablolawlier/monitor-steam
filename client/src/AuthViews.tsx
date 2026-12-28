@@ -68,15 +68,11 @@ function AuthShell({
       </main>
       <div
         aria-hidden="true"
-        className="halftone-left hidden lg:block"
+        className="halftone-left hidden bg-cover bg-center lg:block"
         style={{
           backgroundImage: `url(${posterUrl})`,
-          /* O pôster tem 600×900: `cover` ampliava ~2,4× num painel largo e
-             borrava o logo. Em altura cheia ele rende perto de 1:1 e fica nítido. */
-          backgroundSize: "auto 100%",
-          backgroundRepeat: "no-repeat",
-          backgroundPosition: "center",
-          backgroundColor: "var(--bg)",
+          /* O pôster agora tem 960×1440: `cover` amplia só ~1,5× num painel
+             largo, e o logo continua nítido — sem as faixas laterais. */
         }}
       />
     </div>
