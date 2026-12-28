@@ -44,7 +44,7 @@ export function MetaSection({
 
   return (
     <div>
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
+      <h4 className="mb-1 subheading text-[var(--text)]">
         Builds e itens do meta — {hero.name}
       </h4>
       <p className="mb-2 text-xs text-[var(--dim)]">
@@ -145,7 +145,7 @@ export function MetaSection({
                     value={itemSort}
                     onChange={(e) => setItemSort(e.target.value as ItemSort)}
                     aria-label="Ordenar itens do meta"
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                    className="field rounded-xl px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
                   >
                     <option value="escolha">Mais escolhidos</option>
                     {meta.items.some((i) => i.impact) && <option value="impacto">Maior impacto</option>}
@@ -262,7 +262,7 @@ export function MetaSection({
                             <img
                               src={ability.iconUrl}
                               alt={ability.name}
-                              className="h-8 w-8 rounded-lg bg-[#24433e] object-cover"
+                              className="h-8 w-8 rounded-lg bg-[var(--border)] object-cover"
                               loading="lazy"
                             />
                           ) : (
@@ -306,7 +306,7 @@ export function MetaSection({
                       <img
                         src={row.iconUrl}
                         alt={`Ícone de ${row.name}`}
-                        className="h-9 w-9 shrink-0 rounded-lg bg-[#24433e] object-cover"
+                        className="h-9 w-9 shrink-0 rounded-lg bg-[var(--border)] object-cover"
                         loading="lazy"
                       />
                     ) : (

@@ -58,7 +58,7 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
       ) : !player?.available ? (
         <Panel title="Sem partidas para mostrar">
           <Message>{player?.error ?? "Não consegui buscar suas partidas agora."}</Message>
-          <button type="button" onClick={() => void playerQuery.refetch()} className="rounded-xl bg-[var(--accent)] px-4 text-sm font-extrabold text-[var(--on-accent)]">
+          <button type="button" onClick={() => void playerQuery.refetch()} className="paper px-4 text-sm font-extrabold">
             Tentar de novo
           </button>
         </Panel>
@@ -163,7 +163,7 @@ function RankBanner({ player }: { player: PlayerResponse }) {
     <div className="flex items-center gap-4 sm:gap-6">
       {image && <img src={image} alt="" className="h-24 w-24 shrink-0 object-contain sm:h-36 sm:w-36" />}
       <div className="min-w-0">
-        <p className="wide text-2xl font-black leading-none text-[var(--text)] sm:text-6xl">{rankName(player, player.badge)}</p>
+        <p className="font-[family-name:var(--display)] text-4xl font-bold leading-none text-[var(--text)] sm:text-7xl">{rankName(player, player.badge)}</p>
         {below !== null && (
           <p className="mt-2 text-base text-[var(--dim)]">Acima de {pct(Math.min(below, 0.999))} dos jogadores ranqueados da temporada</p>
         )}
@@ -270,7 +270,7 @@ function Level({ matches, badge, tiers, hero }: { matches: PlayerMatch[]; badge:
                   </span>
                 </div>
                 <div className="relative mt-1.5 h-2 bg-[var(--border)]" role="img" aria-label={`Posição ${Math.round(r.score)} de 100`}>
-                  <div className="h-full bg-[var(--accent)]" style={{ width: `${r.score}%` }} />
+                  <div className="h-full bg-[var(--you)]" style={{ width: `${r.score}%` }} />
                   <span aria-hidden="true" className="absolute -top-1 left-1/2 h-4 w-1 bg-[var(--sapphire)]" />
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--dim)]">melhor que cerca de {Math.round(r.score)}% das partidas</p>
@@ -429,7 +429,7 @@ function SeasonButton({ player, hero, name, setNotice }: { player: PlayerRespons
   }
   return (
     <Panel title="Retrospectiva da temporada" note={`Um card com as suas ${matches.length} partidas registradas na ${player.season.name}, para guardar ou compartilhar.`}>
-      <button type="button" onClick={() => void download()} disabled={busy} className="rounded-xl bg-[var(--accent)] px-5 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+      <button type="button" onClick={() => void download()} disabled={busy} className="paper px-5 text-sm font-extrabold disabled:opacity-60">
         {busy ? "Gerando…" : "Baixar imagem"}
       </button>
     </Panel>

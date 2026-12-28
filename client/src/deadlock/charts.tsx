@@ -126,7 +126,7 @@ function Frame({
             <g pointerEvents="none">
               <line x1={x(active)} x2={x(active)} y1={TOP} y2={bottom} stroke="var(--dim)" strokeWidth={1} opacity={0.5} />
               {!band && point.value !== null && (
-                <circle cx={x(active)} cy={y(point.value)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
+                <circle cx={x(active)} cy={y(point.value)} r={5} fill="var(--you)" stroke="var(--surface)" strokeWidth={2} />
               )}
             </g>
           )}
@@ -181,9 +181,9 @@ export function LineChart({
         const alone = (i: number) => props.points[i - 1]?.value == null && props.points[i + 1]?.value == null;
         return (
           <>
-            <path d={path} fill="none" stroke="var(--accent)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={path} fill="none" stroke="var(--you)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
             {props.points.map((p, i) =>
-              p.value !== null && alone(i) ? <circle key={i} cx={x(i)} cy={y(p.value)} r={4} fill="var(--accent)" /> : null,
+              p.value !== null && alone(i) ? <circle key={i} cx={x(i)} cy={y(p.value)} r={4} fill="var(--you)" /> : null,
             )}
           </>
         );
@@ -214,7 +214,7 @@ export function BarChart(props: ChartProps) {
             <path
               key={i}
               d={`M${left},${y(0)}v${dir * (h - r)}q0,${dir * r} ${r},${dir * r}h${w - 2 * r}q${r},0 ${r},${-dir * r}v${-dir * (h - r)}z`}
-              fill={p.value < 0 ? "var(--red)" : "var(--accent)"}
+              fill={p.value < 0 ? "var(--red)" : "var(--you)"}
             />
           );
         });
@@ -234,7 +234,7 @@ export function Sparkline({ values }: { values: (number | null)[] }) {
   );
   return (
     <svg width={64} height={20} aria-hidden="true" className="inline-block align-middle">
-      <polyline points={pts.join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts.join(" ")} fill="none" stroke="var(--you)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

@@ -184,7 +184,7 @@ function FormSequence({ results }: { results: boolean[] }) {
         <span
           key={i}
           className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold ${
-            won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
+            won ? "bg-[var(--green)] text-[var(--on-status)]" : "bg-[var(--loss)] text-white"
           }`}
         >
           {won ? "V" : "D"}
@@ -354,7 +354,7 @@ export function CompareView({
         >
           ‹ Voltar ao monitor
         </button>
-        <h1 className="mt-2 text-2xl font-black leading-tight text-[var(--text)]">
+        <h1 className="mt-2 title text-[var(--text)]">
           Comparar perfis
         </h1>
         <p className="mt-1 text-sm text-[var(--dim)]">
@@ -367,7 +367,7 @@ export function CompareView({
         aria-label="Escolher perfis"
         className="py-3"
       >
-        <h2 className="text-sm font-extrabold text-[var(--text)]">
+        <h2 className="heading text-[var(--text)]">
           Escolhe de {MIN_COMPARE} a {MAX_COMPARE} perfis
         </h2>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -381,7 +381,7 @@ export function CompareView({
                 aria-pressed={active}
                 className={`rounded-lg px-4 py-2.5 text-sm font-extrabold transition-colors ${
                   active
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    ? "lit"
                     : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
                 }`}
               >
@@ -411,7 +411,7 @@ export function CompareView({
         aria-label="Meus amigos da Steam"
         className="py-3"
       >
-        <h2 className="text-sm font-extrabold text-[var(--text)]">Meus amigos da Steam</h2>
+        <h2 className="heading text-[var(--text)]">Meus amigos da Steam</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
           Amigos de {activeUser.name} na Steam — escolhe até {MAX_COMPARE} perfis no total
           (salvos + amigos) pra comparar na mesma tabela.
@@ -441,7 +441,7 @@ export function CompareView({
                 onChange={(e) => setFriendSearch(e.target.value)}
                 placeholder="Buscar amigo…"
                 aria-label="Buscar amigo"
-                className="mt-3 w-full max-w-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--dim)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="mt-3 w-full max-w-xs field rounded-xl px-3 py-2 text-sm text-[var(--text)]"
               />
             )}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -463,7 +463,7 @@ export function CompareView({
                     title={visibilityNote}
                     className={`flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-extrabold transition-colors ${
                       active
-                        ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                        ? "lit"
                         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
                     }`}
                   >
@@ -483,7 +483,7 @@ export function CompareView({
                       <span
                         className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                           active
-                            ? "bg-black/15 text-[var(--on-accent)]"
+                            ? "bg-black/30"
                             : "bg-[var(--surface)] text-[var(--dim)]"
                         }`}
                       >

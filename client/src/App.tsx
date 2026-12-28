@@ -177,7 +177,7 @@ function AddProfileForm({
   }
 
   const inputClass =
-    "w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "w-full field rounded-xl px-4 py-3 text-base text-[var(--text)]";
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -189,6 +189,7 @@ function AddProfileForm({
           id="add-profile"
           type="text"
           inputMode="url"
+          spellCheck={false}
           autoComplete="off"
           value={profileInput}
           onChange={(e) => setProfileInput(e.target.value)}
@@ -219,7 +220,7 @@ function AddProfileForm({
             href="https://steamcommunity.com/dev/apikey"
             target="_blank"
             rel="noreferrer"
-            className="font-bold text-[var(--accent)] underline"
+            className="link"
           >
             steamcommunity.com/dev/apikey
           </a>{" "}
@@ -240,7 +241,7 @@ function AddProfileForm({
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
+        className="w-full paper px-4 py-3.5 text-base font-extrabold disabled:opacity-60"
       >
         {busy ? "Adicionando perfil…" : "Adicionar perfil"}
       </button>
@@ -348,7 +349,7 @@ function ProfilesModal({
 // ---------------------------------------------------------------------------
 
 const railButton =
-  "flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:h-9 lg:justify-start";
+  "flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:h-10 lg:justify-start";
 
 const NAV = [
   { to: "/", label: "Monitor", short: "Monitor", icon: ICONS.chart },
@@ -387,8 +388,8 @@ function Rail({
 }) {
   const [page = "", area = ""] = parts;
   return (
-    <div className="flex items-center gap-1 px-4 pt-3 sm:px-8 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:items-stretch lg:gap-0 lg:overflow-y-auto lg:bg-[var(--surface)] lg:px-4 lg:py-6">
-      <p className="wide hidden px-2 text-xl font-black leading-[0.95] text-[var(--text)] sm:block lg:mb-8 lg:text-2xl">
+    <div className="rail flex items-center gap-1 px-4 pt-3 sm:px-8 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:items-stretch lg:gap-0 lg:isolate lg:overflow-y-auto lg:border-r lg:border-[var(--border)] lg:px-4 lg:py-6">
+      <p translate="no" className="hidden px-2 font-[family-name:var(--display)] text-2xl font-bold leading-[0.9] text-[var(--text)] sm:block lg:mb-7 lg:text-[2.375rem]">
         Monitor <br className="hidden lg:block" />
         Steam
       </p>
@@ -404,9 +405,9 @@ function Rail({
                 to={item.to}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold leading-tight lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-2 lg:text-base ${
+                className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold leading-tight lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-base ${
                   active
-                    ? "text-[var(--accent)]"
+                    ? item.to === "/deadlock" ? "text-[var(--accent)]" : "text-[var(--accent)] lg:lit"
                     : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                 }`}
               >
@@ -423,9 +424,9 @@ function Rail({
                         <Link
                           to={sub.to}
                           aria-current={on ? "true" : undefined}
-                          className={`flex min-h-9 items-center rounded-xl pl-10 text-sm font-semibold ${
+                          className={`flex min-h-9 items-center rounded-xl pl-11 text-sm font-semibold ${
                             on
-                              ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                              ? "lit"
                               : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                           }`}
                         >
@@ -444,7 +445,7 @@ function Rail({
         value={activeUserId}
         onChange={(e) => onSelectUser(e.target.value)}
         aria-label="Perfil Steam ativo"
-        className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] sm:ml-auto sm:max-w-72 lg:mb-2 lg:ml-0 lg:mt-auto lg:max-w-none lg:flex-none"
+        className="h-11 min-w-0 flex-1 field rounded-xl px-3 text-sm font-bold text-[var(--text)] sm:ml-auto sm:max-w-72 lg:mb-2 lg:ml-0 lg:mt-auto lg:max-w-none lg:flex-none"
       >
         {users.map((u) => (
           <option key={u.id} value={u.id}>
@@ -481,8 +482,11 @@ function Rail({
 function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
+      <a href="#conteudo" className="sr-only z-40 rounded-xl bg-[var(--text)] font-extrabold text-[var(--on-accent)] focus:not-sr-only focus:fixed focus:px-5 focus:py-3 focus:left-4 focus:top-4">
+        Pular para o conteúdo
+      </a>
       {rail}
-      <main className={`w-full min-w-0 px-4 sm:px-8 ${rail ? "max-w-[1240px] pb-28 pt-5 lg:px-10 lg:pb-16 lg:pt-8" : "py-10"}`}>
+      <main id="conteudo" tabIndex={-1} className={`w-full min-w-0 px-4 outline-none sm:px-8 ${rail ? "max-w-[1240px] pb-28 pt-5 lg:px-10 lg:pb-16 lg:pt-8" : "py-10"}`}>
         {children}
       </main>
     </div>
@@ -521,7 +525,7 @@ function ApiKeyForm({
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="Cola a chave aqui"
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="w-full field rounded-xl px-4 py-3 text-base text-[var(--text)]"
         />
         <p className="mt-1.5 text-sm text-[var(--dim)]">
           Cria grátis em{" "}
@@ -529,7 +533,7 @@ function ApiKeyForm({
             href="https://steamcommunity.com/dev/apikey"
             target="_blank"
             rel="noreferrer"
-            className="font-bold text-[var(--accent)] underline"
+            className="link"
           >
             steamcommunity.com/dev/apikey
           </a>{" "}
@@ -544,7 +548,7 @@ function ApiKeyForm({
       )}
       <button
         type="submit"
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
+        className="w-full paper px-4 py-3.5 text-base font-extrabold"
       >
         Salvar chave e conectar
       </button>
@@ -566,7 +570,7 @@ function KeyNeeded({
 }) {
   return (
     <div className="mx-auto max-w-xl">
-      <h1 className="text-2xl font-black leading-tight text-[var(--text)]">
+      <h1 className="title text-[var(--text)]">
         {invalid ? "Chave da Steam inválida" : "Falta a chave da API da Steam"}
       </h1>
       <p className="mt-2 text-[var(--dim)]">
@@ -578,8 +582,8 @@ function KeyNeeded({
         <ApiKeyForm onSaved={onKeySaved} />
       </div>
       <p className="mt-4 text-sm text-[var(--dim)]">
-        Sem chave, <Link to="/deadlock" className="font-bold text-[var(--accent)] underline">Deadlock</Link> e{" "}
-        <Link to="/comparar" className="font-bold text-[var(--accent)] underline">Comparar</Link> funcionam normalmente.
+        Sem chave, <Link to="/deadlock" className="link">Deadlock</Link> e{" "}
+        <Link to="/comparar" className="link">Comparar</Link> funcionam normalmente.
       </p>
       <button
         type="button"
@@ -595,14 +599,14 @@ function KeyNeeded({
 function Centered({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-md py-10 text-center">
-      <h1 className="text-xl font-extrabold text-[var(--text)]">{title}</h1>
+      <h1 className="title text-[var(--text)]">{title}</h1>
       <div className="mt-2 text-[var(--dim)]">{children}</div>
     </div>
   );
 }
 
 const centeredButton =
-  "mt-5 rounded-xl bg-[var(--accent)] px-5 py-3 font-extrabold text-[var(--on-accent)] hover:brightness-110";
+  "mt-5 paper px-5 py-3 font-extrabold";
 
 /** Uma tela com erro não derruba a navegação. */
 class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -645,14 +649,14 @@ function ProfileHeader({
           />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-black leading-tight text-[var(--text)]">
+          <h1 className="truncate title text-[var(--text)]">
             {profile.personaName}
           </h1>
           <p className="text-sm text-[var(--dim)]">
             {[
               profile.country,
               profile.timeCreated ? `conta desde ${formatDate(profile.timeCreated)}` : null,
-            ].filter(Boolean).join(" · ")}
+            ].filter(Boolean).join(", ")}
           </p>
         </div>
         <button
@@ -673,7 +677,7 @@ function ProfileHeader({
           {dashboard.status.error ? ` · ${dashboard.status.error}` : ""}
         </span>
         {profile.profileUrl && (
-          <a href={profile.profileUrl} target="_blank" rel="noreferrer" className="font-bold text-[var(--accent)] underline">
+          <a href={profile.profileUrl} target="_blank" rel="noreferrer" className="link">
             ver perfil na Steam
           </a>
         )}
@@ -1165,7 +1169,7 @@ export function App() {
       steamPage()
     ) : (
       <Centered title="Página não encontrada">
-        <Link to="/" className="font-bold text-[var(--accent)] underline">Voltar ao Monitor</Link>
+        <Link to="/" className="link">Voltar ao Monitor</Link>
       </Centered>
     );
 

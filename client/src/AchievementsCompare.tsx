@@ -489,7 +489,7 @@ export function AchievementsCompare({
       <section aria-label="Comparar conquistas" className="py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">
+            <h2 className="heading text-[var(--text)]">
               Comparar conquistas
             </h2>
             <p className="mt-1 text-sm text-[var(--dim)]">
@@ -513,7 +513,7 @@ export function AchievementsCompare({
       </section>
 
       <section aria-label="Escolher perfis" className="py-3">
-        <h2 className="text-sm font-extrabold text-[var(--text)]">
+        <h2 className="heading text-[var(--text)]">
           Escolhe de {MIN_COMPARE} a {MAX_COMPARE} perfis
         </h2>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -527,7 +527,7 @@ export function AchievementsCompare({
                 aria-pressed={active}
                 className={`rounded-lg px-4 py-2.5 text-sm font-extrabold transition-colors ${
                   active
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    ? "lit"
                     : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
                 }`}
               >
@@ -552,7 +552,7 @@ export function AchievementsCompare({
       </section>
 
       <section aria-label="Meus amigos da Steam" className="py-3">
-        <h2 className="text-sm font-extrabold text-[var(--text)]">Meus amigos da Steam</h2>
+        <h2 className="heading text-[var(--text)]">Meus amigos da Steam</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
           Amigos de {activeUser.name} na Steam — escolhe até {MAX_COMPARE} perfis no total
           (salvos + amigos) pra comparar na mesma tabela.
@@ -580,7 +580,7 @@ export function AchievementsCompare({
                 onChange={(e) => setFriendSearch(e.target.value)}
                 placeholder="Buscar amigo…"
                 aria-label="Buscar amigo"
-                className="mt-3 w-full max-w-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--dim)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="mt-3 w-full max-w-xs field rounded-xl px-3 py-2 text-sm text-[var(--text)]"
               />
             )}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -602,7 +602,7 @@ export function AchievementsCompare({
                     title={visibilityNote}
                     className={`flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-extrabold transition-colors ${
                       active
-                        ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                        ? "lit"
                         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
                     }`}
                   >
@@ -622,7 +622,7 @@ export function AchievementsCompare({
                       <span
                         className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                           active
-                            ? "bg-black/15 text-[var(--on-accent)]"
+                            ? "bg-black/30"
                             : "bg-[var(--surface)] text-[var(--dim)]"
                         }`}
                       >

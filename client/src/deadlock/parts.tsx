@@ -15,8 +15,8 @@ export function Panel({ title, note, right, children }: { title: string; note?: 
     <section className="min-w-0 pt-3">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-lg font-extrabold leading-tight text-[var(--text)]">{title}</h2>
-          {note && <p className="mt-1 max-w-[70ch] text-sm leading-snug text-[var(--dim)]">{note}</p>}
+          <h2 className="heading text-[var(--text)]">{title}</h2>
+          {note && <p className="mt-1 max-w-[70ch] text-pretty text-sm leading-snug text-[var(--dim)]">{note}</p>}
         </div>
         {right}
       </div>
@@ -58,7 +58,7 @@ export function Choice<T extends string>({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+        className="field rounded-xl px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
       >
         {options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
       </select>
@@ -89,7 +89,7 @@ export function Tabs({ label, items }: { label: string; items: { to: string; tex
           to={item.to}
           aria-current={item.active ? "page" : undefined}
           className={`flex min-h-11 items-center whitespace-nowrap border-b-[3px] text-base font-bold ${
-            item.active ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"
+            item.active ? "border-[var(--accent)] text-[var(--accent)]" : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"
           }`}
         >
           {item.text}

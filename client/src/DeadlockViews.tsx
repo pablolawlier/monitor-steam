@@ -189,7 +189,7 @@ function MatchDetailCard({
         {match.won !== null && (
           <span
             className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-              match.won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
+              match.won ? "bg-[var(--green)] text-[var(--on-status)]" : "bg-[var(--loss)] text-white"
             }`}
           >
             {match.won ? "Vitória" : "Derrota"}
@@ -206,9 +206,9 @@ function MatchDetailCard({
         </p>
       </div>
       {cells.length > 0 && (
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4">
           {cells.map((cell) => (
-            <div key={cell.label} className="rounded-lg bg-[var(--surface)] px-1.5 py-2">
+            <div key={cell.label} className="flex min-w-0 flex-col-reverse justify-end">
               <dd className="text-base font-bold text-[var(--text)]">{cell.value}</dd>
               <dt className="mt-0.5 text-[11px] font-semibold leading-tight text-[var(--dim)]">
                 {cell.label}
@@ -234,7 +234,7 @@ function MatchDetailCard({
         <button
           type="button"
           onClick={onAnimatedCard}
-          className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
+          className="flex items-center gap-1.5 paper px-3.5 py-2 text-sm font-extrabold"
         >
           <Icon path={ICONS.film} className="h-4 w-4" />
           Card animado
@@ -417,7 +417,7 @@ function GeneratedFileActions({
                 : "Download iniciado. Mantém esta tela aberta até ele terminar.",
             )
           }
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)]"
+          className="flex flex-1 items-center justify-center gap-2 paper px-4 py-3.5 font-extrabold"
         >
           <Icon path={ICONS.download} className="h-5 w-5" />
           Salvar {generated.kindLabel}
@@ -774,7 +774,7 @@ function AnimatedMatchCardModal({
   const chipClass = (active: boolean) =>
     `rounded-lg px-4 py-2.5 text-sm font-bold transition-colors ${
       active
-        ? "bg-[var(--accent)] text-[var(--on-accent)]"
+        ? "lit"
         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
     }`;
   const recording = busy === "video" || busy === "share";
@@ -869,7 +869,7 @@ function AnimatedMatchCardModal({
               type="button"
               onClick={() => void restartPlayback()}
               disabled={phase === "preparing" || busy !== null}
-              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="flex items-center gap-1.5 paper px-3.5 py-2 text-sm font-extrabold disabled:opacity-60"
             >
               <Icon path={phase === "playing" ? ICONS.refresh : ICONS.play} className="h-4 w-4" />
               {phase === "preparing"
@@ -908,7 +908,7 @@ function AnimatedMatchCardModal({
             type="button"
             onClick={downloadVideo}
             disabled={busy !== null || !videoSupported}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="flex flex-1 items-center justify-center gap-2 paper px-4 py-3.5 font-extrabold disabled:opacity-60"
           >
             <Icon path={ICONS.film} className="h-5 w-5" />
             {busy === "video"
@@ -1013,7 +1013,7 @@ export function BuildDetailPanel({
   }
 
   return (
-    <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
+    <div className="mt-2 field rounded-xl px-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-extrabold text-[var(--text)]">
@@ -1029,7 +1029,7 @@ export function BuildDetailPanel({
             <button
               type="button"
               onClick={copyId}
-              className="rounded-[10px] bg-[var(--accent)] px-2.5 py-1 text-xs font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
+              className="paper px-2.5 py-1 text-xs font-extrabold"
             >
               {copied ? "ID copiado!" : "Copiar ID"}
             </button>
@@ -1180,7 +1180,7 @@ function MatchExplorer({
 
   return (
     <div>
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
+      <h4 className="mb-1 subheading text-[var(--text)]">
         Melhores partidas por herói
       </h4>
       <p className="mb-2 text-xs text-[var(--dim)]">
@@ -1207,7 +1207,7 @@ function MatchExplorer({
               aria-label={`Ver partidas de ${h.name}, ${h.matches} partidas`}
               className={`flex shrink-0 items-center gap-2 rounded-xl py-2 pl-2 pr-3 text-left transition-colors ${
                 active
-                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  ? "lit"
                   : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
               }`}
             >
@@ -1284,7 +1284,7 @@ function MatchExplorer({
                 value={sort}
                 onChange={(e) => setSort(e.target.value as MatchSort)}
                 aria-label="Ordenar partidas"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                className="field rounded-xl px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
               >
                 <option value="recentes">Mais recentes</option>
                 <option value="abates">Mais abates</option>
@@ -1322,8 +1322,8 @@ function MatchExplorer({
                         aria-hidden="true"
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
                           match.won
-                            ? "bg-[#a4d007] text-[#14240a]"
-                            : "bg-[#c7353a] text-white"
+                            ? "bg-[var(--green)] text-[var(--on-status)]"
+                            : "bg-[var(--loss)] text-white"
                         }`}
                       >
                         {match.won ? "V" : "D"}
@@ -1363,7 +1363,9 @@ function MatchExplorer({
         </div>
       )}
 
-      <MetaSection hero={hero} own={stats.heroItems.find((g) => g.heroId === hero.heroId) ?? null} />
+      <div className="mt-8">
+        <MetaSection hero={hero} own={stats.heroItems.find((g) => g.heroId === hero.heroId) ?? null} />
+      </div>
 
       {cardOpen && selected && (
         <AnimatedMatchCardModal
@@ -1426,7 +1428,7 @@ function DeadlockConnectTutorial({
                   href="https://deadlock-api.com/ingest-cache"
                   target="_blank"
                   rel="noreferrer"
-                  className="font-bold text-[var(--accent)] underline"
+                  className="link"
                 >
                   deadlock-api.com/ingest-cache
                 </a>
@@ -1515,7 +1517,7 @@ export function DeadlockSection({
       {recentForm && (
         <div className="rounded-xl bg-[var(--surface-2)] px-3 py-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h4 className="text-sm font-extrabold text-[var(--text)]">
+            <h4 className="subheading text-[var(--text)]">
               Forma recente{" "}
               <span className="font-semibold text-[var(--dim)]">
                 · últimas {recentForm.matches} partidas
@@ -1534,7 +1536,7 @@ export function DeadlockSection({
             </p>
           </div>
           <div
-            className="mt-2 flex items-center justify-between"
+            className="mt-2 flex flex-wrap items-center justify-between gap-1"
             role="img"
             aria-label={`Sequência das últimas ${recentForm.matches} partidas, da mais antiga pra mais recente: ${recentForm.results
               .map((won) => (won ? "vitória" : "derrota"))
@@ -1546,7 +1548,7 @@ export function DeadlockSection({
                 aria-hidden="true"
                 title={i === recentForm.results.length - 1 ? "Partida mais recente" : undefined}
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${
-                  won ? "bg-[#a4d007] text-[#14240a]" : "bg-[#c7353a] text-white"
+                  won ? "bg-[var(--green)] text-[var(--on-status)]" : "bg-[var(--loss)] text-white"
                 } ${i === recentForm.results.length - 1 ? "ring-2 ring-[var(--dim)] ring-offset-2 ring-offset-[var(--surface-2)]" : ""}`}
               >
                 {won ? "V" : "D"}
@@ -1583,10 +1585,10 @@ export function DeadlockSection({
       {showMatchExplorer && !stats.partial && stats.heroes.length > 0 && (
         <MatchExplorer stats={stats} profile={profile} setNotice={setNotice} />
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">
       {favorite && (
         <div>
-          <h4 className="mb-2 text-sm font-extrabold text-[var(--text)]">Heróis mais jogados</h4>
+          <h4 className="mb-2 subheading text-[var(--text)]">Heróis mais jogados</h4>
           <ul className="space-y-2">
             {stats.heroes.slice(0, 5).map((hero, i) => (
               <li key={hero.heroId} className="flex items-center gap-3">
@@ -1626,10 +1628,13 @@ export function DeadlockSection({
       )}
       {stats.items.length > 0 && (
         <div>
-          <h4 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-            Itens mais comprados · all time
-            {stats.itemsMatchesCovered > 0 &&
-              ` (${stats.itemsMatchesCovered} partidas registradas)`}
+          <h4 className="mb-2 subheading text-[var(--text)]">
+            Itens mais comprados
+            {stats.itemsMatchesCovered > 0 ? (
+              <span className="block font-sans text-xs font-semibold text-[var(--dim)]">
+                em {stats.itemsMatchesCovered} partidas registradas, desde o começo
+              </span>
+            ) : null}
           </h4>
           <ul className="space-y-2">
             {stats.items.map((item, i) => (
@@ -1673,8 +1678,8 @@ export function DeadlockSection({
       </div>
       {stats.patrons && (
         <div>
-          <h4 className="mb-2 text-sm font-extrabold text-[var(--text)]">
-            Vitórias por patrono · all time
+          <h4 className="mb-2 subheading text-[var(--text)]">
+            Vitórias por patrono, desde o começo
           </h4>
           <div className="grid grid-cols-2 gap-2">
             {[
@@ -1735,7 +1740,7 @@ export function DeadlockSection({
           <button
             type="button"
             onClick={() => setTutorialOpen(true)}
-            className="font-bold text-[var(--accent)] underline"
+            className="link"
           >
             Faltando partidas? Veja como conectar na API comunitária.
           </button>

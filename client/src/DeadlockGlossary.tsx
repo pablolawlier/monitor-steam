@@ -72,7 +72,7 @@ function abilityText(
 /** Cor oficial do herói, escurecida. Com texto por cima, 42% é o máximo que
  *  mantém contraste 4,5 no herói de cor mais clara (Graves). */
 const heroTint = (hex: string | null, amount = 62): string =>
-  `color-mix(in oklab, ${hex ?? "#3b5f57"} ${amount}%, #0d1d1b)`;
+  `color-mix(in oklab, ${hex ?? "#3b5f57"} ${amount}%, #08191d)`;
 
 function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
   const [search, setSearch] = useState("");
@@ -115,7 +115,7 @@ function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar herói…"
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="min-w-0 flex-1 field rounded-xl px-4 py-2.5 text-sm font-bold text-[var(--text)]"
         />
         <label className="flex items-center gap-2 text-xs font-semibold text-[var(--dim)]">
           Ordenar
@@ -123,7 +123,7 @@ function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
             value={sort}
             onChange={(e) => setSort(e.target.value as RosterSort)}
             aria-label="Ordenar heróis"
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-2.5 text-sm font-semibold text-[var(--text)]"
+            className="field rounded-xl px-2 py-2.5 text-sm font-semibold text-[var(--text)]"
           >
             <option value="winrate">Maior taxa de vitória</option>
             <option value="pickrate">Mais escolhidos</option>
@@ -196,7 +196,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
   return (
     <div>
       <div
-        className="halftone-bottom relative -mx-4 -mt-4 flex min-h-[26rem] items-end overflow-hidden px-4 pb-24 pt-8 text-[#f4ebd8] sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
+        className="cut-bottom relative -mx-4 -mt-4 flex min-h-[26rem] items-end overflow-hidden px-4 pb-14 pt-8 text-[var(--text)] sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
         style={{ background: heroTint(hero.colorHex, 42) }}
       >
         {hero.cardUrl && (
@@ -212,7 +212,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
             {hero.nameUrl ? (
               <img src={hero.nameUrl} alt={hero.name} className="h-16 w-full max-w-md object-contain object-left sm:h-24" />
             ) : (
-              <span className="text-5xl font-black">{hero.name}</span>
+              <span className="font-[family-name:var(--display)] text-5xl font-bold">{hero.name}</span>
             )}
           </h2>
           <p className="mt-3 text-base font-semibold">
@@ -284,7 +284,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
           )}
           {profile.abilities.length > 0 && (
             <div className="mt-4">
-              <h4 className="mb-2 text-sm font-extrabold text-[var(--text)]">Habilidades</h4>
+              <h4 className="mb-2 subheading text-[var(--text)]">Habilidades</h4>
               <ul className="space-y-2">
                 {profile.abilities.map((ability, i) => {
                   const text = abilityText(ability);
@@ -298,7 +298,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
                         <img
                           src={ability.iconUrl}
                           alt={`Ícone de ${ability.name}`}
-                          className="h-11 w-11 shrink-0 rounded-lg bg-[#24433e] object-cover p-0.5"
+                          className="h-11 w-11 shrink-0 rounded-lg bg-[var(--border)] object-cover p-0.5"
                           loading="lazy"
                         />
                       ) : (
@@ -464,7 +464,7 @@ function MatchupsSection({
 
   return (
     <div>
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
+      <h4 className="mb-1 subheading text-[var(--text)]">
         Confrontos — contra quem {hero.name} ganha e perde
       </h4>
       <p className="mb-2 text-xs text-[var(--dim)]">
@@ -525,7 +525,7 @@ function MatchupsSection({
       )}
 
       {vsEnemyId !== null && (
-        <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
+        <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-extrabold text-[var(--text)]">
@@ -666,7 +666,7 @@ function GuideSection({ hero }: { hero: HeroRosterHero }) {
   const guide = heroGuideFor(hero.heroType);
   return (
     <div>
-      <h4 className="mb-1 text-sm font-extrabold text-[var(--text)]">
+      <h4 className="mb-1 subheading text-[var(--text)]">
         Como jogar de {hero.name}
       </h4>
       <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">{guide.roleLine}</p>
@@ -728,7 +728,7 @@ export function HeroesArea({ slug }: { slug: string | undefined }) {
         </>
       ) : (
         <>
-          <Link to={deadlockPath("/deadlock/herois")} className="inline-flex min-h-9 items-center text-sm font-bold text-[var(--accent)] underline">
+          <Link to={deadlockPath("/deadlock/herois")} className="inline-flex min-h-9 items-center text-sm link">
             Todos os heróis
           </Link>
           <Tabs

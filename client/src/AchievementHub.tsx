@@ -64,7 +64,7 @@ function ProgressBar({ pct }: { pct: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+      <div className="h-full rounded-full bg-[var(--you)]" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
     </div>
   );
 }
@@ -279,7 +279,7 @@ export function AchievementHub({
     return (
       <div className="space-y-5">
         <div>
-          <h1 className="text-2xl font-black leading-tight text-[var(--text)]">Caça-conquistas</h1>
+          <h2 className="heading text-[var(--text)]">Caça-conquistas</h2>
           <p className="mt-1 text-sm text-[var(--dim)]">
             Quanto falta pra zerar sua biblioteca — os jogos mais jogados, as conquistas raras e
             as próximas fáceis.
@@ -287,7 +287,7 @@ export function AchievementHub({
         </div>
         <p
           role="alert"
-          className="rounded-2xl bg-amber-500/15 px-4 py-3 text-sm font-semibold text-[var(--amber)]"
+          className="rounded-2xl bg-[var(--amber)]/15 px-4 py-3 text-sm font-semibold text-[var(--amber)]"
         >
           Perfil ou biblioteca não públicos — a Steam não liberou as conquistas deste perfil.
           Deixa o perfil e os &ldquo;Detalhes do jogo&rdquo; públicos nas configurações de
@@ -301,7 +301,7 @@ export function AchievementHub({
     return (
       <div className="space-y-5">
         <div>
-          <h1 className="text-2xl font-black leading-tight text-[var(--text)]">Caça-conquistas</h1>
+          <h2 className="heading text-[var(--text)]">Caça-conquistas</h2>
           <p className="mt-1 text-sm text-[var(--dim)]">
             Quanto falta pra zerar sua biblioteca — os jogos mais jogados, as conquistas raras e
             as próximas fáceis.
@@ -321,7 +321,7 @@ export function AchievementHub({
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black leading-tight text-[var(--text)]">Caça-conquistas</h1>
+          <h2 className="heading text-[var(--text)]">Caça-conquistas</h2>
           <p className="mt-1 text-sm text-[var(--dim)]">
             Quanto falta pra zerar sua biblioteca — os jogos mais jogados, as conquistas raras e
             as próximas fáceis.
@@ -358,7 +358,7 @@ export function AchievementHub({
           <button
             type="button"
             onClick={() => void hubQuery.refetch()}
-            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
+            className="mt-3 paper px-4 py-2.5 text-sm font-extrabold"
           >
             Tentar de novo
           </button>
@@ -371,7 +371,7 @@ export function AchievementHub({
           <button
             type="button"
             onClick={() => void hubQuery.refetch()}
-            className="mt-3 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)] transition-opacity hover:opacity-90"
+            className="mt-3 paper px-4 py-2.5 text-sm font-extrabold"
           >
             Tentar de novo
           </button>
@@ -441,7 +441,7 @@ export function AchievementHub({
                     value={gameSort}
                     onChange={(e) => setGameSort(e.target.value as GameSort)}
                     aria-label="Ordenar jogos por conclusão"
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
+                    className="field rounded-xl px-2 py-1.5 text-sm font-semibold text-[var(--text)]"
                   >
                     <option value="pct">Maior % de conclusão</option>
                     <option value="unlocked">Mais desbloqueadas</option>
@@ -452,7 +452,7 @@ export function AchievementHub({
             >
               Jogos analisados
             </SectionTitle>
-            <ul className="space-y-4">
+            <ul className="grid gap-x-10 gap-y-4 xl:grid-cols-2">
               {sortedCovered.map((g) => (
                 <li key={g.appid}>
                   <div className="flex items-center gap-3">

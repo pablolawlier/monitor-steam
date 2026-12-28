@@ -75,7 +75,7 @@ export function MonitorTab({
     <div className="space-y-8">
       {/* Hero: current / most recent game */}
       {hero && (
-        <section className="halftone-bottom relative -mx-4 overflow-hidden bg-[#0d1d1b] text-white sm:mx-0">
+        <section className="cut-bottom relative -mx-4 overflow-hidden bg-[#08191d] text-white sm:mx-0">
           {(hero.heroUrl || hero.capsuleUrl) && (
             <img
               src={hero.heroUrl ?? hero.capsuleUrl ?? undefined}
@@ -83,16 +83,16 @@ export function MonitorTab({
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-[#0d1d1b]/70 sm:bg-transparent sm:bg-linear-to-r sm:from-[#0d1d1b]/85 sm:via-[#0d1d1b]/70 sm:via-60% sm:to-transparent" />
-          <div className="relative flex min-h-[400px] flex-col justify-end px-4 pb-32 pt-20 sm:min-h-[460px] sm:px-8">
+          <div className="absolute inset-0 bg-[#08191d]/70 sm:bg-transparent sm:bg-linear-to-r sm:from-[#08191d]/85 sm:via-[#08191d]/70 sm:via-60% sm:to-transparent" />
+          <div className="relative flex min-h-[400px] flex-col justify-end px-4 pb-16 pt-20 sm:min-h-[460px] sm:px-8">
             <p className="text-lg font-semibold">
               {playing ? "Jogando agora" : hero.rtimeLastPlayed ? `Última sessão ${relativeTime(hero.rtimeLastPlayed)}` : "Em destaque"}
             </p>
-            <h2 className="mt-1 break-words text-4xl font-black leading-[0.95] sm:text-7xl">
+            <h2 className="mt-1 break-words font-[family-name:var(--display)] text-5xl font-bold leading-[0.95] sm:text-8xl">
               {playing && !heroIsCurrent ? profile.currentGameName : hero.name}
             </h2>
             <p className="mt-4 text-lg">
-              <strong className="wide text-2xl font-extrabold text-[#f4ab3f]">{formatHours(hero.playtimeForever)}</strong> no total
+              <strong className="wide text-2xl font-extrabold text-[var(--you)]">{formatHours(hero.playtimeForever)}</strong> no total
               {hero.playtime2weeks > 0 && <>, {formatHours(hero.playtime2weeks)} nas últimas 2 semanas</>}
               {hero.achievementsTotal !== null && hero.achievementsTotal > 0 && (
                 <>, {hero.achievementsUnlocked ?? 0} de {hero.achievementsTotal} conquistas</>
@@ -102,14 +102,14 @@ export function MonitorTab({
               <button
                 type="button"
                 onClick={() => onGenerateCard(hero)}
-                className="h-12 rounded-xl bg-[#f4ab3f] px-5 text-base font-bold text-[#201402] hover:bg-[#ffc066]"
+                className="paper h-12 px-6 text-base font-extrabold"
               >
                 Gerar card deste jogo
               </button>
               <button
                 type="button"
                 onClick={() => onOpenGame(hero)}
-                className="h-12 rounded-xl bg-[#f4ebd8] px-5 text-base font-bold text-[#132825] hover:bg-white"
+                className="h-12 rounded-xl border border-[var(--line)] bg-[#08191d]/75 px-5 text-base font-bold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
                 Detalhes
               </button>
@@ -179,7 +179,7 @@ export function MonitorTab({
                         <span className="wide text-lg font-extrabold text-[var(--text)]">{formatHours(game.playtimeForever)}</span>
                       </span>
                       <span aria-hidden="true" className="mt-1.5 block h-2 bg-[var(--surface-2)]">
-                        <span className="block h-full bg-[var(--accent)]" style={{ width: `${Math.max(2, (game.playtimeForever / maxTop) * 100)}%` }} />
+                        <span className="block h-full bg-[var(--you)]" style={{ width: `${Math.max(2, (game.playtimeForever / maxTop) * 100)}%` }} />
                       </span>
                     </span>
                   </button>

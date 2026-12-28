@@ -60,7 +60,7 @@ export function News({ steamId }: { steamId: string }) {
                       {mentions.length > 0 && <span className="mt-1 block text-xs font-bold text-[var(--accent)]">Cita heróis que você joga: {mentions.join(", ")}</span>}
                     </summary>
                     <p className="mt-3 max-h-96 overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-[var(--dim)]">{item.text || "Sem texto no resumo."}</p>
-                    <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-sm font-bold text-[var(--accent)] underline">Abrir original</a>
+                    <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-sm link">Abrir original</a>
                   </details>
                 </li>
               );
@@ -104,7 +104,7 @@ function AlertsForm({ status, onChange }: { status: AlertStatus; onChange: (stat
       <p className="text-sm font-bold text-[var(--text)]">{status.configured ? "Conectado." : "Ainda não conectado."}</p>
       <label className="block text-sm font-bold text-[var(--text)]">
         {status.configured ? "Trocar webhook (opcional)" : "URL do webhook"}
-        <input type="password" autoComplete="off" value={webhook} onChange={(e) => setWebhook(e.target.value)} placeholder="https://discord.com/api/webhooks/…" className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-sm text-[var(--text)]" />
+        <input type="password" autoComplete="off" value={webhook} onChange={(e) => setWebhook(e.target.value)} placeholder="https://discord.com/api/webhooks/…" className="mt-1 w-full field rounded-xl px-4 py-2.5 text-sm text-[var(--text)]" />
       </label>
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--text)]">
         <label className="flex items-center gap-2"><input type="checkbox" checked={news} onChange={(e) => setNews(e.target.checked)} />Patch ou notícia nova</label>
@@ -112,7 +112,7 @@ function AlertsForm({ status, onChange }: { status: AlertStatus; onChange: (stat
       </div>
       {state.error && <p role="alert" className="text-sm font-semibold text-[var(--red)]">{state.error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={state.busy} className="rounded-xl bg-[var(--accent)] px-5 text-sm font-extrabold text-[var(--on-accent)] disabled:opacity-60">Salvar</button>
+        <button type="submit" disabled={state.busy} className="paper px-5 text-sm font-extrabold disabled:opacity-60">Salvar</button>
         {status.configured && <button type="button" disabled={state.busy} onClick={() => void run("remove")} className="rounded-xl bg-[var(--surface-2)] px-5 text-sm font-extrabold text-[var(--text)]">Desconectar</button>}
       </div>
     </form>

@@ -232,14 +232,14 @@ export function CardTab({
   const chipClass = (active: boolean) =>
     `rounded-lg px-4 py-2.5 text-sm font-bold ${
       active
-        ? "bg-[var(--accent)] text-[var(--on-accent)] hover:brightness-110"
+        ? "lit"
         : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface)]"
     }`;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,460px)_1fr]">
-        <div className="h-fit rounded-[28px] border-2 border-[var(--border)] bg-[var(--surface)] p-3 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.45)] ring-1 ring-[var(--border)]/50 sm:p-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
+        <div className="h-fit lg:sticky lg:top-8">
           <canvas
             ref={canvasRef}
             width={CARD_SIZES[format].w}
@@ -265,7 +265,7 @@ export function CardTab({
               id="card-game"
               value={game.appid}
               onChange={(e) => onSelectGame(Number(e.target.value))}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="w-full field rounded-xl px-4 py-3 text-base font-semibold text-[var(--text)]"
             >
               {sortedGames.map((g) => (
                 <option key={g.appid} value={g.appid}>
@@ -352,7 +352,7 @@ export function CardTab({
               value={headline}
               maxLength={40}
               onChange={(e) => setHeadline(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="w-full field rounded-xl px-4 py-3 text-base text-[var(--text)]"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               {HEADLINE_PRESETS.map((preset) => (
@@ -452,7 +452,7 @@ export function CardTab({
                     checked={item.value && !item.disabled}
                     disabled={item.disabled}
                     onChange={(e) => item.set(e.target.checked)}
-                    className="h-5 w-5 accent-[var(--accent)]"
+                    className="h-5 w-5 shrink-0 accent-[var(--accent)]"
                   />
                   {item.label}
                 </label>
@@ -473,12 +473,12 @@ export function CardTab({
             )}
           </fieldset>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               type="button"
               onClick={download}
               disabled={busy}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 paper px-4 py-3.5 font-extrabold disabled:opacity-60"
             >
               <Icon path={ICONS.download} className="h-5 w-5" />
               Baixar PNG
@@ -558,7 +558,7 @@ export function LibraryTab({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <label className="flex-1">
           <span className="sr-only">Buscar na biblioteca</span>
           <input
@@ -566,7 +566,7 @@ export function LibraryTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar jogo…"
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full field rounded-xl px-4 py-3 text-base text-[var(--text)]"
           />
         </label>
         <label>
@@ -574,7 +574,7 @@ export function LibraryTab({
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as LibrarySort)}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)] sm:w-auto"
+            className="w-full field rounded-xl px-4 py-3 text-base font-semibold text-[var(--text)] sm:w-auto"
           >
             <option value="horas">Mais horas</option>
             <option value="duas-semanas">Últimas 2 semanas</option>
@@ -600,7 +600,7 @@ export function LibraryTab({
               key={game.appid}
               type="button"
               onClick={() => onOpenGame(game)}
-              className="group min-w-0 text-left"
+              className="group min-w-0 text-left [contain-intrinsic-size:auto_320px] [content-visibility:auto]"
               aria-label={`Detalhes de ${game.name}, ${formatHours(game.playtimeForever)} jogadas`}
             >
               <span className="relative block aspect-[2/3] overflow-hidden rounded-lg bg-[var(--surface-2)]">
@@ -617,12 +617,12 @@ export function LibraryTab({
                   </span>
                 )}
                 {dashboard.profile?.currentAppid === game.appid && (
-                  <span className="absolute left-2 top-2 rounded-lg bg-[#a4d007] px-2.5 py-1 text-[11px] font-bold text-[#14240a]">
+                  <span className="absolute left-2 top-2 rounded-lg bg-[var(--green)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-status)]">
                     Jogando
                   </span>
                 )}
                 {game.playtime2weeks > 0 && dashboard.profile?.currentAppid !== game.appid && (
-                  <span className="absolute left-2 top-2 rounded-lg bg-black/80 px-2.5 py-1 text-[11px] font-bold text-[#a4d007]">
+                  <span className="absolute left-2 top-2 rounded-lg bg-black/80 px-2.5 py-1 text-[11px] font-bold text-[var(--green)]">
                     {formatHours(game.playtime2weeks)} · 2 sem
                   </span>
                 )}
@@ -687,7 +687,7 @@ export function GameDetail({
         )}
         <div className="flex flex-wrap items-center gap-2">
           {playingThis && (
-            <span className="rounded-lg bg-[#a4d007] px-3 py-1 text-xs font-bold text-[#14240a]">
+            <span className="rounded-lg bg-[var(--green)] px-3 py-1 text-xs font-bold text-[var(--on-status)]">
               Jogando agora
             </span>
           )}
@@ -753,7 +753,7 @@ export function GameDetail({
             {isDeadlock ? "Stats do Deadlock" : "Conquistas"}
           </h3>
           {isDeadlock && (
-            <Link to="/deadlock" className="mb-3 inline-flex min-h-9 items-center text-sm font-bold text-[var(--accent)] underline">
+            <Link to="/deadlock" className="mb-3 inline-flex min-h-9 items-center text-sm link">
               Ver evolução, rank e meta no hub do Deadlock
             </Link>
           )}
@@ -828,11 +828,11 @@ export function GameDetail({
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button
             type="button"
             onClick={() => onGenerateCard(game)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3.5 font-extrabold text-[var(--on-accent)] hover:brightness-110"
+            className="flex flex-1 items-center justify-center gap-2 paper px-4 py-3.5 font-extrabold"
           >
             <Icon path={ICONS.card} className="h-5 w-5" />
             Gerar card

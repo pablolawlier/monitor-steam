@@ -105,7 +105,7 @@ export function CapsuleThumb({ game, className = "h-16 w-11" }: { game: Game; cl
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-      <h2 className="text-lg font-extrabold tracking-tight text-[var(--text)]">{children}</h2>
+      <h2 className="heading text-[var(--text)]">{children}</h2>
       {right}
     </div>
   );
@@ -134,7 +134,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className="m-0 flex h-dvh max-h-none w-full max-w-none items-end justify-center bg-transparent p-0 text-[var(--text)] backdrop:bg-black/60 sm:items-center sm:p-6"
+      className="m-0 flex h-dvh max-h-none w-full max-w-none items-end justify-center bg-transparent p-0 text-[var(--text)] backdrop:bg-[#08191d]/80 sm:items-center sm:p-6"
       aria-label={title}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -150,7 +150,7 @@ export function Modal({
       }}
     >
       <div
-        className={`max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-safe sm:rounded-3xl ${
+        className={`max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-safe sm:rounded-3xl ${
           wide ? "sm:max-w-6xl" : "max-w-lg"
         }`}
       >
@@ -159,7 +159,7 @@ export function Modal({
             wide ? "sm:px-8" : ""
           }`}
         >
-          <h2 className="min-w-0 truncate text-lg font-extrabold text-[var(--text)]">{title}</h2>
+          <h2 className="min-w-0 truncate heading text-[var(--text)]">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -184,7 +184,7 @@ export function Toast({ text }: { text: string }) {
       ref={ref}
       popover="manual"
       role="status"
-      className="fixed inset-x-4 bottom-20 top-auto mx-auto my-0 w-auto max-w-md rounded-2xl border-0 bg-[#0d1d1b] px-4 py-3.5 text-sm font-semibold text-white shadow-2xl sm:bottom-4"
+      className="fixed inset-x-4 bottom-20 top-auto mx-auto my-0 w-auto max-w-md rounded-2xl border border-[var(--accent)] bg-[#12343a] px-4 py-3.5 text-sm font-semibold text-[var(--text)] shadow-2xl sm:bottom-4"
     >
       {text}
     </div>

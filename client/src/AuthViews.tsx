@@ -26,7 +26,7 @@ import { AuthShell, Field, FormError, PasswordField, PrimaryButton } from "./log
 import { Icon, ICONS } from "./ui";
 
 const inputClass =
-  "w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full field rounded-xl px-4 py-3 text-base text-[var(--text)]";
 
 // ---------------------------------------------------------------------------
 // Login
@@ -537,7 +537,7 @@ export function AdminPanel({
                     href={`https://steamcommunity.com/profiles/${p.steamId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-bold text-[var(--accent)] underline"
+                    className="link"
                   >
                     {p.name}
                   </a>{" "}
@@ -553,7 +553,7 @@ export function AdminPanel({
                 href={`https://steamcommunity.com/profiles/${u.steamId}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-bold text-[var(--accent)] underline"
+                className="link"
               >
                 {u.steamId}
               </a>
@@ -572,7 +572,7 @@ export function AdminPanel({
               type="button"
               disabled={busy}
               onClick={() => void act(u.id, authApprove, `${u.name} aprovado.`)}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
+              className="paper px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
             >
               Aprovar
             </button>
@@ -632,7 +632,7 @@ export function AdminPanel({
   return (
     <div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-black leading-tight text-[var(--text)]">Usuários</h1>
+        <h1 className="title text-[var(--text)]">Usuários</h1>
         <button
           type="button"
           onClick={onClose}
@@ -665,7 +665,7 @@ export function AdminPanel({
         <>
           {pending.length > 0 && (
             <section aria-label="Pedidos pendentes" className="mt-6">
-              <h2 className="mb-3 text-lg font-extrabold text-[var(--text)]">
+              <h2 className="mb-3 heading text-[var(--text)]">
                 Aguardando aprovação ({pending.length})
               </h2>
               <ul className="space-y-3">{pending.map(userCard)}</ul>
@@ -673,7 +673,7 @@ export function AdminPanel({
           )}
           {others.length > 0 && (
             <section aria-label="Outros usuários" className="mt-6">
-              <h2 className="mb-3 text-lg font-extrabold text-[var(--text)]">
+              <h2 className="mb-3 heading text-[var(--text)]">
                 Aprovados e rejeitados ({others.length})
               </h2>
               <ul className="space-y-3">{others.map(userCard)}</ul>
