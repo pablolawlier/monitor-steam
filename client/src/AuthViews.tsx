@@ -7,7 +7,7 @@
 // do admin (listar usuários, aprovar/rejeitar, mudar papel, ver os
 // perfis Steam sincronizados de cada um).
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import {
   authApprove,
@@ -22,62 +22,11 @@ import {
   type AdminUserRow,
   type PublicUser,
 } from "./auth";
+import { AuthShell, Field, FormError, PasswordField, PrimaryButton } from "./login/AuthShell";
 import { Icon, ICONS } from "./ui";
-import posterUrl from "./assets/deadlock-poster.jpg";
 
 const inputClass =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
-
-function ErrorBox({ message }: { message: string }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rounded-xl bg-[var(--red)]/15 px-4 py-3 text-sm font-semibold text-[var(--red)]">
-      {message}
-    </p>
-  );
-}
-
-/** Moldura das telas de auth: marca d'água do Steam + cartão central. */
-function AuthShell({
-  title,
-  subtitle,
-  brand,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  /** Marca no canto superior esquerdo; só o login usa "Monitor Deadlock". */
-  brand?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,30rem)_1fr]">
-      <main className="mx-auto w-full max-w-lg px-6 py-10 lg:px-10 lg:py-14">
-        <p className="wide text-2xl font-black leading-[0.95] text-[var(--text)]">
-          {brand ?? (
-            <>
-              Monitor
-              <br />
-              Steam
-            </>
-          )}
-        </p>
-        <h1 className="mt-12 text-3xl font-black leading-tight text-[var(--text)]">{title}</h1>
-        <p className="mt-3 text-[var(--dim)]">{subtitle}</p>
-        <div className="mt-8">{children}</div>
-      </main>
-      <div
-        aria-hidden="true"
-        className="halftone-left hidden bg-cover bg-center lg:block"
-        style={{
-          backgroundImage: `url(${posterUrl})`,
-          /* O pôster agora tem 960×1440: `cover` amplia só ~1,5× num painel
-             largo, e o logo continua nítido — sem as faixas laterais. */
-        }}
-      />
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Login
@@ -99,12 +48,17 @@ export function LoginScreen({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [missing, setMissing] = useState({ email: false, password: false });
   const [busy, setBusy] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError("Informa o e-mail e a senha.");
+      setError("");
+      setMissing({ email: !email.trim(), password: !password });
+      (email.trim() ? passwordRef : emailRef).current?.focus();
       return;
     }
     setError("");
@@ -143,69 +97,69 @@ export function LoginScreen({
 
   return (
     <AuthShell
-      brand={
-        <>
-          Monitor
-          <br />
-          Deadlock
-        </>
-      }
-      title="Use seu ID Steam para acessar informações do Deadlock"
-      subtitle="O acesso é só para contas aprovadas pelo administrador."
+      brand="Deadlock"
+      title="Boas-vindas de volta"
+      subtitle="Entre para ver suas partidas, seus heróis e sua evolução no Deadlock."
     >
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label htmlFor="login-email" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            E-mail
-          </label>
-          <input
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="voce@exemplo.com"
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="login-password" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            Senha
-          </label>
-          <input
-            id="login-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Sua senha"
-            className={inputClass}
-          />
-        </div>
-        <ErrorBox message={error} />
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
-        >
+      <form onSubmit={submit} className="auth-form">
+        <Field
+          ref={emailRef}
+          label="E-mail"
+          name="email"
+          type="email"
+          autoComplete="email"
+          spellCheck={false}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setMissing((m) => (m.email ? { ...m, email: false } : m));
+          }}
+          placeholder="voce@exemplo.com"
+          error={missing.email ? "Digite seu e-mail." : undefined}
+        />
+        <PasswordField
+          ref={passwordRef}
+          label="Senha"
+          name="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setMissing((m) => (m.password ? { ...m, password: false } : m));
+          }}
+          error={missing.password ? "Digite sua senha." : undefined}
+        />
+        <FormError message={error} />
+        <PrimaryButton type="submit" busy={busy}>
           {busy ? "Entrando…" : "Entrar"}
-        </button>
+        </PrimaryButton>
       </form>
-      <p className="mt-4 text-center text-sm text-[var(--dim)]">
+      <ForgotPassword />
+      <p className="auth-foot">
         Ainda não tem conta?{" "}
-        <button
-          type="button"
-          onClick={onShowRegister}
-          className="font-bold text-[var(--accent)] underline"
-        >
+        <button type="button" onClick={onShowRegister} className="auth-link">
           Criar conta
         </button>
-      </p>
-      <p className="mt-3 text-center text-sm text-[var(--dim)]">
-        Conta nova só entra depois que o administrador aprovar. Esqueceu a
-        senha? Pede ao administrador um link para criar outra.
+        <br />
+        Contas novas entram depois que o administrador aprovar.
       </p>
     </AuthShell>
+  );
+}
+
+/** Não há envio de e-mail: quem gera o link é o administrador, no painel. */
+function ForgotPassword() {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="auth-help">
+      <button type="button" className="auth-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        Esqueci minha senha
+      </button>
+      <p id={id} hidden={!open}>
+        Peça ao administrador um link para criar outra. Ele vale por 1&nbsp;hora e só funciona uma vez.
+      </p>
+    </div>
   );
 }
 
@@ -244,29 +198,24 @@ export function ResetScreen({ onDone }: { onDone: () => void }) {
       }
     >
       {state === "done" ? (
-        <button type="button" onClick={onDone} className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)]">
-          Ir para o login
-        </button>
+        <PrimaryButton onClick={onDone}>Ir para o login</PrimaryButton>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <label className="block text-sm font-bold text-[var(--text)]">
-            Nova senha
-            <input
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              maxLength={128}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="De 8 a 128 caracteres"
-              className={`${inputClass} mt-1.5 font-normal`}
-            />
-          </label>
-          <ErrorBox message={error} />
-          <button type="submit" disabled={state === "busy"} className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] disabled:opacity-60">
+        <form onSubmit={submit} className="auth-form">
+          <PasswordField
+            label="Nova senha"
+            name="new-password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={128}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            hint="De 8 a 128 caracteres."
+          />
+          <FormError message={error} />
+          <PrimaryButton type="submit" busy={state === "busy"}>
             {state === "busy" ? "Salvando…" : "Salvar nova senha"}
-          </button>
+          </PrimaryButton>
         </form>
       )}
     </AuthShell>
@@ -348,86 +297,54 @@ export function RegisterScreen({
   return (
     <AuthShell
       title="Criar conta"
-      subtitle="Qualquer pessoa cria a conta sozinha — mas ela só libera o acesso depois que o administrador aprovar."
+      subtitle="O acesso é liberado depois que o administrador aprovar."
     >
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label htmlFor="register-name" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            Nome
-          </label>
-          <input
-            id="register-name"
-            type="text"
-            autoComplete="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Seu nome"
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="register-email" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            E-mail
-          </label>
-          <input
-            id="register-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="voce@exemplo.com"
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="register-password" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            Senha
-          </label>
-          <input
-            id="register-password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Mínimo de 8 caracteres"
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="register-steamid" className="mb-1.5 block text-sm font-bold text-[var(--text)]">
-            SteamID (opcional)
-          </label>
-          <input
-            id="register-steamid"
-            type="text"
-            autoComplete="off"
-            value={steamInput}
-            onChange={(e) => setSteamInput(e.target.value)}
-            placeholder="7656119… ou link do perfil"
-            className={`${inputClass}`}
-          />
-          <p className="mt-1.5 text-sm text-[var(--dim)]">
-            Aceita o SteamID64 (17 dígitos) ou o link
-            steamcommunity.com/profiles/… — é o perfil que o administrador
-            vai ver na lista de usuários.
-          </p>
-        </div>
-        <ErrorBox message={error} />
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110 disabled:opacity-60"
-        >
+      <form onSubmit={submit} className="auth-form">
+        <Field
+          label="Nome"
+          name="name"
+          type="text"
+          autoComplete="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Field
+          label="E-mail"
+          name="email"
+          type="email"
+          autoComplete="email"
+          spellCheck={false}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="voce@exemplo.com"
+        />
+        <PasswordField
+          label="Senha"
+          name="new-password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          hint="De 8 a 128 caracteres."
+        />
+        <Field
+          label="SteamID (opcional)"
+          name="steamid"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={steamInput}
+          onChange={(e) => setSteamInput(e.target.value)}
+          placeholder="7656119…"
+          hint="O número de 17 dígitos ou o link steamcommunity.com/profiles/… O administrador vê esse perfil na lista de usuários."
+        />
+        <FormError message={error} />
+        <PrimaryButton type="submit" busy={busy}>
           {busy ? "Criando conta…" : "Criar conta"}
-        </button>
+        </PrimaryButton>
       </form>
-      <p className="mt-4 text-center text-sm text-[var(--dim)]">
+      <p className="auth-foot">
         Já tem conta?{" "}
-        <button
-          type="button"
-          onClick={onShowLogin}
-          className="font-bold text-[var(--accent)] underline"
-        >
+        <button type="button" onClick={onShowLogin} className="auth-link">
           Entrar
         </button>
       </p>
@@ -456,16 +373,12 @@ export function RegisteredScreen({
           : "Sua conta está aguardando aprovação do administrador. Assim que ele aprovar, você consegue entrar com este e-mail e senha."
       }
     >
-      <p className="text-sm text-[var(--dim)]">
-        <span className="font-bold text-[var(--text)]">{user.name}</span> · {user.email}
+      <p className="mb-5 break-words text-[var(--dim)]">
+        <span className="font-bold text-[var(--text)]">{user.name}</span>
+        <br />
+        {user.email}
       </p>
-      <button
-        type="button"
-        onClick={onGoToLogin}
-        className="mt-5 w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
-      >
-        Ir para o login
-      </button>
+      <PrimaryButton onClick={onGoToLogin}>Ir para o login</PrimaryButton>
     </AuthShell>
   );
 }
@@ -476,13 +389,7 @@ export function PendingScreen({ onBackToLogin }: { onBackToLogin: () => void }) 
       title="Aguardando aprovação do administrador"
       subtitle="Sua conta foi criada, mas ainda não foi aprovada — por isso você não consegue entrar. Avisa o administrador (Pablo) para ele aprovar no painel de usuários."
     >
-      <button
-        type="button"
-        onClick={onBackToLogin}
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
-      >
-        Voltar ao login
-      </button>
+      <PrimaryButton onClick={onBackToLogin}>Voltar ao login</PrimaryButton>
     </AuthShell>
   );
 }
@@ -493,13 +400,7 @@ export function RejectedScreen({ onBackToLogin }: { onBackToLogin: () => void })
       title="Conta rejeitada"
       subtitle="Sua conta foi rejeitada pelo administrador, então o acesso está bloqueado. Se foi engano, fala com ele — ele pode aprovar de novo no painel."
     >
-      <button
-        type="button"
-        onClick={onBackToLogin}
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
-      >
-        Voltar ao login
-      </button>
+      <PrimaryButton onClick={onBackToLogin}>Voltar ao login</PrimaryButton>
     </AuthShell>
   );
 }
@@ -510,13 +411,7 @@ export function NotConfiguredScreen() {
       title="O login ainda não foi configurado"
       subtitle="O banco de contas do Monitor Steam ainda não existe — falta criar o Redis no painel da Vercel (projeto monitor-steam → Storage → Create Database → Redis). Depois disso, basta recarregar esta página."
     >
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 text-base font-extrabold text-[var(--on-accent)] hover:brightness-110"
-      >
-        Recarregar a página
-      </button>
+      <PrimaryButton onClick={() => window.location.reload()}>Recarregar a página</PrimaryButton>
     </AuthShell>
   );
 }
