@@ -1,0 +1,417 @@
+/* Telas de login. As cores saem da rua do menu do jogo: o petróleo da
+   sombra, o papel dos letreiros e o verde dos espíritos, que aqui só aparece
+   como luz. A cena é sempre noturna, mesmo com o sistema no tema claro. */
+
+.auth {
+  color-scheme: dark;
+  --ground: #08191d;
+  --well: #0f2a2e;
+  --line: #4d8278;
+  --paper: #f6efdf;
+  --ink: #0a1a1c;
+  --mist: #a9c6bb;
+  --lantern: #7fe0a3;
+  --ember: #ffa48f;
+  --display: "Almendra", "Archivo", serif;
+  /* Tokens do app, para o foco global e o que for herdado. */
+  --text: var(--paper);
+  --dim: var(--mist);
+  --accent: var(--lantern);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--paper);
+}
+
+html:has(.auth) {
+  background: #08191d;
+  color-scheme: dark;
+}
+
+/* --- Arte --------------------------------------------------------------- */
+
+.auth-art {
+  position: relative;
+  grid-row: 1;
+  height: min(62vw, 38svh);
+  overflow: hidden;
+}
+
+.auth-art img,
+.auth-art video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% 60%;
+  mask: linear-gradient(to top, transparent, #000 32%);
+}
+
+.auth-pause {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 3px;
+  background: rgb(8 25 29 / 0.78);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.auth-pause:hover {
+  background: var(--ground);
+  color: var(--lantern);
+}
+
+.auth-pause svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Na faixa do celular fica só o ícone; o nome continua para leitores de tela. */
+.auth-pause span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- Coluna do formulário ------------------------------------------------ */
+
+.auth-panel {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1rem max(1.5rem, env(safe-area-inset-right)) max(2.5rem, env(safe-area-inset-bottom))
+    max(1.5rem, env(safe-area-inset-left));
+}
+
+.auth-column {
+  width: 100%;
+  max-width: 25rem;
+  margin-inline: auto;
+}
+
+.auth-brand {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-stretch: 125%;
+  color: var(--lantern);
+}
+
+.auth-title {
+  margin-top: 0.75rem;
+  font-family: var(--display);
+  font-size: clamp(2.25rem, 1.6rem + 2.2vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.auth-lead {
+  margin-top: 0.875rem;
+  max-width: 38ch;
+  color: var(--mist);
+  text-wrap: pretty;
+}
+
+.auth-body {
+  margin-top: 1.75rem;
+}
+
+.auth-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.125rem;
+}
+
+/* A região de avisos existe sempre, para ser anunciada; vazia, não ocupa
+   espaço. */
+.auth-form > [role="alert"]:empty {
+  margin-top: -1.125rem;
+}
+
+/* --- Campos --------------------------------------------------------------- */
+
+.auth-field label {
+  display: block;
+  margin-bottom: 0.4375rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.auth-control {
+  position: relative;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.auth-control:hover {
+  border-color: var(--mist);
+}
+
+/* O campo em foco acende como uma vitrine da rua. */
+.auth-control:has(input:focus) {
+  border-color: var(--lantern);
+  background: #12343a;
+  box-shadow: 0 0 0 1px var(--lantern), 0 0 28px -4px rgb(127 224 163 / 0.45);
+}
+
+.auth-control:has([aria-invalid="true"]) {
+  border-color: var(--ember);
+}
+
+.auth-control:has([aria-invalid="true"]:focus) {
+  box-shadow: 0 0 0 1px var(--ember);
+}
+
+.auth-control input {
+  flex: 1;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--paper);
+  font-size: 1rem;
+  caret-color: var(--lantern);
+  /* O foco é desenhado em .auth-control, em volta do campo inteiro. */
+  outline: none;
+}
+
+.auth-control input::placeholder {
+  color: #86a79c;
+  opacity: 1;
+}
+
+/* O preenchimento automático do Chrome pintaria o campo de azul-claro. */
+.auth-control input:autofill {
+  box-shadow: inset 0 0 0 100px #12343a;
+  -webkit-text-fill-color: var(--paper);
+}
+
+.auth-reveal {
+  flex: none;
+  padding-inline: 1rem;
+  border-radius: 2px;
+  color: var(--mist);
+  font-size: 0.875rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.auth-reveal:hover {
+  color: var(--lantern);
+}
+
+.auth-reveal:focus-visible {
+  outline-offset: -4px;
+}
+
+.auth-hint {
+  margin-top: 0.5rem;
+  color: var(--mist);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.auth-field-error {
+  margin-top: 0.4375rem;
+  color: var(--ember);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.auth-form-error {
+  padding: 0.75rem 1rem;
+  border-radius: 3px;
+  background: rgb(255 164 143 / 0.12);
+  color: var(--ember);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* --- Botão: papel cortado à mão, como o letreiro --------------------------- */
+
+.auth-primary {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 3.5rem;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  font-stretch: 112%;
+  touch-action: manipulation;
+}
+
+.auth-primary::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--paper);
+  clip-path: polygon(0 5%, 31% 2%, 32% 0, 74% 4%, 100% 0, 99.6% 46%, 99.8% 96%, 63% 98%, 61.5% 100%, 22% 96%, 0.3% 100%, 0.4% 52%);
+  transition: background-color 150ms ease, clip-path 220ms ease;
+}
+
+.auth-primary:hover::before {
+  background: #b9f2cb;
+  clip-path: polygon(0.3% 0, 31% 4%, 33% 3%, 74% 0, 99.7% 4%, 100% 46%, 99.5% 100%, 63% 96%, 61% 97%, 22% 100%, 0 96%, 0.2% 52%);
+}
+
+.auth-primary:active::before {
+  background: var(--lantern);
+}
+
+.auth-primary:disabled {
+  cursor: progress;
+}
+
+.auth-primary:disabled::before {
+  background: #b9c9be;
+}
+
+.auth-primary > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+}
+
+.auth-spinner {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2.5px solid rgb(10 26 28 / 0.28);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+}
+
+/* --- Apoio ----------------------------------------------------------------- */
+
+.auth-link {
+  color: var(--lantern);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  touch-action: manipulation;
+}
+
+.auth-link:hover {
+  color: var(--paper);
+  text-decoration-thickness: 2px;
+}
+
+.auth-help {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.auth-help p {
+  padding: 0.25rem 0 0.5rem;
+  color: var(--mist);
+  text-wrap: pretty;
+}
+
+.auth-foot {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(77 130 120 / 0.45);
+  color: var(--mist);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+/* Tablet em pé: a cena inteira, sem corte. */
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .auth-art {
+    height: min(56.25vw, 47svh);
+  }
+}
+
+/* --- Duas colunas ----------------------------------------------------------- */
+
+@media (min-width: 64rem) {
+  .auth {
+    grid-template-columns: clamp(26rem, 34vw, 44rem);
+    grid-template-rows: 1fr;
+  }
+
+  /* Tela cheia, como no jogo; o formulário fica sobre o lado escuro da rua. */
+  .auth-art {
+    position: fixed;
+    inset: 0;
+    height: auto;
+  }
+
+  .auth-art img,
+  .auth-art video {
+    mask: none;
+  }
+
+  .auth-panel {
+    position: relative;
+    z-index: 1;
+    grid-row: 1;
+    align-items: center;
+    padding: 2.5rem 2.5rem 2.5rem 3rem;
+    pointer-events: none;
+  }
+
+  /* Sombra que garante a leitura mesmo no começo claro da abertura. */
+  .auth-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 -16rem 0 0;
+    background: linear-gradient(to right, rgb(8 25 29 / 0.95) 45%, rgb(8 25 29 / 0.72) 66%, rgb(8 25 29 / 0.25) 86%, transparent);
+  }
+
+  .auth-column {
+    position: relative;
+    pointer-events: auto;
+  }
+
+  .auth-pause {
+    top: auto;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    padding-inline: 1rem;
+  }
+
+  .auth-pause span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+
+/* Celular deitado: o formulário vem primeiro, sem a faixa da arte. */
+@media (max-width: 63.99rem) and (max-height: 30rem) {
+  .auth-art {
+    display: none;
+  }
+
+  .auth-panel {
+    padding-top: 1.5rem;
+  }
+}
