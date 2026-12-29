@@ -1,5 +1,6 @@
 // Meu jogo: evolução, comparação com o próprio nível, partidas e companhia.
 
+import { newsTitle } from "./patchNotes";
 import { lazy, Suspense, useMemo, useState } from "react";
 import type { PlayerMatch, PlayerResponse } from "../../../shared/deadlock";
 import { DeadlockSection, useDeadlockStats } from "../DeadlockViews";
@@ -306,7 +307,7 @@ function PatchCompare({ player, mode, patchAt, title }: { player: PlayerResponse
     ["Mortes por partida", decimal(before.deaths), decimal(after.deaths)],
   ];
   return (
-    <Panel title="Antes e depois do último patch" note={`${title}, ${shortDate(patchAt)}. Mesma duração dos dois lados (${Math.round(span / 86400)} dias).${small ? " Poucas partidas: diferenças pequenas podem ser acaso." : ""}`}>
+    <Panel title="Antes e depois do último patch" note={`${newsTitle(title)}, ${shortDate(patchAt)}. Mesma duração dos dois lados (${Math.round(span / 86400)} dias).${small ? " Poucas partidas: diferenças pequenas podem ser acaso." : ""}`}>
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-[var(--dim)]">
           <tr><th className="pb-2 font-semibold">Número</th><th className="pb-2 text-right font-semibold">Antes ({before.matches})</th><th className="pb-2 text-right font-semibold">Depois ({after.matches})</th></tr>

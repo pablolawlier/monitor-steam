@@ -8,7 +8,7 @@ import { authAlerts, type AlertStatus } from "../auth";
 import { BarChart, LineChart } from "./charts";
 import { byHero } from "./playerStats";
 import { Message, Panel, Portrait, Tile, count, heroPath } from "./parts";
-import { heroPatches, type HeroPatch } from "./patchNotes";
+import { heroPatches, newsTitle, translateNews, type HeroPatch } from "./patchNotes";
 import { useHeroRoster, useNews, usePlayer, usePulse } from "./queries";
 
 const dayLabel = (day: string): string => day.slice(5).split("-").reverse().join("/");
@@ -16,6 +16,8 @@ const dayLabel = (day: string): string => day.slice(5).split("-").reverse().join
 export function News({ steamId }: { steamId: string }) {
   const pulse = usePulse();
   const news = useNews();
+  // Dicionário grande, só desta tela; sem ele o texto aparece em inglês.
+  const phrases = useQuery({ queryKey: ["news-pt"], queryFn: () => import("./newsPt").then((m) => m.NEWS_PT), staleTime: Infinity, retry: 1 });
   const player = usePlayer(steamId).data;
   const roster = useHeroRoster().data;
   // Os cinco heróis que a pessoa mais jogou nas últimas 200 partidas.
@@ -25,8 +27,8 @@ export function News({ steamId }: { steamId: string }) {
   }, [player, roster]);
   const changes = useMemo(() => {
     const names = roster?.heroes.map((h) => h.name) ?? [];
-    return myHeroes.map((hero) => ({ hero, patches: heroPatches(news.data?.items ?? [], hero.name, names) }));
-  }, [myHeroes, roster, news.data]);
+    return myHeroes.map((hero) => ({ hero, patches: heroPatches(news.data?.items ?? [], hero.name, names, phrases.data) }));
+  }, [myHeroes, roster, news.data, phrases.data]);
   const data = pulse.data;
   return (
     <div className="space-y-4">
@@ -51,16 +53,16 @@ export function News({ steamId }: { steamId: string }) {
         </>
       ) : <Message>{data?.error ?? "Não consegui medir o movimento do jogo agora."}</Message>}
 
-      {news.data && changes.length > 0 && (
-        <Panel title="O que mudou nos seus heróis" note="Os heróis que você mais jogou nas últimas partidas e a mudança mais recente de cada um. Frases livres ficam em inglês, como no patch.">
+      {news.data && !phrases.isPending && changes.length > 0 && (
+        <Panel title="O que mudou nos seus heróis" note="Os heróis que você mais jogou nas últimas partidas e a mudança mais recente de cada um.">
           <ul className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2 3xl:grid-cols-3">
             {changes.map(({ hero, patches }) => <HeroChanges key={hero.heroId} hero={hero} patches={patches} />)}
           </ul>
         </Panel>
       )}
 
-      <Panel title="Patches e notícias oficiais" note="Do fórum do Deadlock e da Steam, no idioma original.">
-        {news.isPending ? <Message>Buscando novidades…</Message> : !news.data ? <Message>Não consegui buscar as novidades agora.</Message> : (
+      <Panel title="Patches e notícias oficiais" note="Do fórum do Deadlock e da Steam, traduzidas pelo Monitor Steam. Frases novas podem aparecer em inglês até serem traduzidas.">
+        {news.isPending || phrases.isPending ? <Message>Buscando novidades…</Message> : !news.data ? <Message>Não consegui buscar as novidades agora.</Message> : (
           <ul className="grid grid-cols-1 items-start gap-2 xl:grid-cols-2 3xl:grid-cols-3">
             {news.data.items.map((item, i) => {
               const mentions = changes.filter((c) => c.patches.some((p) => p.id === item.id)).map((c) => c.hero.name);
@@ -68,13 +70,13 @@ export function News({ steamId }: { steamId: string }) {
                 <li key={item.id} className="has-[details[open]]:col-span-full">
                   <details open={i === 0} className="rounded-xl bg-[var(--surface-2)] px-4 py-3">
                     <summary className="cursor-pointer text-sm font-extrabold text-[var(--text)]">
-                      {item.title}
+                      {newsTitle(item.title)}
                       <span className="ml-2 text-xs font-semibold text-[var(--dim)]">
                         {new Date(item.date).toLocaleDateString("pt-BR")}{item.kind === "balance" ? " · mudança de jogo" : ""}
                       </span>
                       {mentions.length > 0 && <span className="mt-1 block text-xs font-bold text-[var(--accent)]">Cita heróis que você joga: {mentions.join(", ")}</span>}
                     </summary>
-                    <p className="mt-3 max-h-96 max-w-[110ch] overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-[var(--dim)]">{item.text || "Sem texto no resumo."}</p>
+                    <p className="mt-3 max-h-96 max-w-[110ch] overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-[var(--dim)]">{translateNews(item.text, phrases.data ?? {}) || "Sem texto no resumo."}</p>
                     <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-sm link">Abrir original</a>
                   </details>
                 </li>

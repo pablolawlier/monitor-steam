@@ -12,6 +12,7 @@
 // Ability descriptions are sanitized to plain text server-side and
 // are rendered as text here, never as HTML.
 
+import { heroTag } from "./deadlock/heroTags";
 import { useEffect, useMemo, useState } from "react";
 import type { HeroRosterHero } from "./api";
 import { formatKda, formatPct } from "./format";
@@ -220,7 +221,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
               .filter(Boolean)
               .join(", ")}
           </p>
-          {hero.tags.length > 0 && <p className="mt-0.5 text-sm">{hero.tags.join(", ")}</p>}
+          {hero.tags.length > 0 && <p className="mt-0.5 text-sm">{hero.tags.map(heroTag).join(", ")}</p>}
         </div>
       </div>
 
