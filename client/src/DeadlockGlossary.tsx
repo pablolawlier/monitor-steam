@@ -138,7 +138,7 @@ function HeroSelector({ heroes }: { heroes: HeroRosterHero[] }) {
         </p>
       ) : (
         <div
-          className="mt-5 grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6"
+          className="mt-5 grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6 3xl:grid-cols-9 4xl:grid-cols-12"
         >
           {filtered.map((h) => (
             <Link
@@ -224,7 +224,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
         </div>
       </div>
 
-      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-5 pb-3 sm:grid-cols-4">
+      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-5 pb-3 sm:grid-cols-4 3xl:grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.8fr)_minmax(0,1fr)]">
         {stats.map((stat) => (
           <div key={stat.label} className="flex min-w-0 flex-col-reverse justify-end">
             <dt className="text-sm leading-tight text-[var(--dim)]">{stat.label}</dt>
@@ -285,7 +285,7 @@ function HeroHeader({ hero }: { hero: HeroRosterHero }) {
           {profile.abilities.length > 0 && (
             <div className="mt-4">
               <h4 className="mb-2 subheading text-[var(--text)]">Habilidades</h4>
-              <ul className="space-y-2">
+              <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
                 {profile.abilities.map((ability, i) => {
                   const text = abilityText(ability);
                   return (
@@ -608,7 +608,7 @@ function MatchupsSection({
           <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
             Melhores duplas de lane — com quem jogar
           </h5>
-          <ul className="space-y-1.5">
+          <ul className="grid grid-cols-1 gap-1.5 xl:grid-cols-2 3xl:grid-cols-3">
             {synergy.topDuos.map((duo) => {
               const other = rosterById.get(duo.otherHeroId);
               return (
@@ -670,7 +670,7 @@ function GuideSection({ hero }: { hero: HeroRosterHero }) {
         Como jogar de {hero.name}
       </h4>
       <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">{guide.roleLine}</p>
-      <div className="space-y-4">
+      <div className="grid gap-x-12 gap-y-6 xl:grid-cols-2 3xl:grid-cols-3">
         {guide.sections.map((section) => (
           <div key={section.title}>
             <h5 className="mb-1.5 text-sm font-extrabold text-[var(--text)]">

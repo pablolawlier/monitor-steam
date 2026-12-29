@@ -46,11 +46,11 @@ export function News({ steamId }: { steamId: string }) {
 
       <Panel title="Patches e notícias oficiais" note="Do fórum do Deadlock e da Steam, no idioma original.">
         {news.isPending ? <Message>Buscando novidades…</Message> : !news.data ? <Message>Não consegui buscar as novidades agora.</Message> : (
-          <ul className="space-y-2">
+          <ul className="grid grid-cols-1 items-start gap-2 xl:grid-cols-2 3xl:grid-cols-3">
             {news.data.items.map((item, i) => {
               const mentions = myHeroes.filter((name) => item.kind === "balance" && item.text.toLowerCase().includes(name.toLowerCase()));
               return (
-                <li key={item.id}>
+                <li key={item.id} className="has-[details[open]]:col-span-full">
                   <details open={i === 0} className="rounded-xl bg-[var(--surface-2)] px-4 py-3">
                     <summary className="cursor-pointer text-sm font-extrabold text-[var(--text)]">
                       {item.title}
@@ -59,7 +59,7 @@ export function News({ steamId }: { steamId: string }) {
                       </span>
                       {mentions.length > 0 && <span className="mt-1 block text-xs font-bold text-[var(--accent)]">Cita heróis que você joga: {mentions.join(", ")}</span>}
                     </summary>
-                    <p className="mt-3 max-h-96 overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-[var(--dim)]">{item.text || "Sem texto no resumo."}</p>
+                    <p className="mt-3 max-h-96 max-w-[110ch] overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-[var(--dim)]">{item.text || "Sem texto no resumo."}</p>
                     <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-sm link">Abrir original</a>
                   </details>
                 </li>
@@ -100,7 +100,7 @@ function AlertsForm({ status, onChange }: { status: AlertStatus; onChange: (stat
     }
   }
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run("save"); }} className="space-y-3">
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run("save"); }} className="max-w-2xl space-y-3">
       <p className="text-sm font-bold text-[var(--text)]">{status.configured ? "Conectado." : "Ainda não conectado."}</p>
       <label className="block text-sm font-bold text-[var(--text)]">
         {status.configured ? "Trocar webhook (opcional)" : "URL do webhook"}

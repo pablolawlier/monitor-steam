@@ -143,8 +143,10 @@ function Evolution({ player, hero, name, setNotice, onOpen }: { player: PlayerRe
             </Panel>
           </div>
           {mode !== "brawl" && <Level matches={matches} badge={player.badge} tiers={player.tiers} hero={hero} />}
-          {patchAt !== null && <PatchCompare player={player} mode={mode} patchAt={patchAt} title={patchTitle ?? ""} />}
-          <SeasonButton player={player} hero={hero} name={name} setNotice={setNotice} />
+          <div className="grid items-start gap-x-10 gap-y-4 xl:grid-cols-2">
+            {patchAt !== null && <PatchCompare player={player} mode={mode} patchAt={patchAt} title={patchTitle ?? ""} />}
+            <SeasonButton player={player} hero={hero} name={name} setNotice={setNotice} />
+          </div>
         </>
       )}
     </>
@@ -260,7 +262,7 @@ function Level({ matches, badge, tiers, hero }: { matches: PlayerMatch[]; badge:
     >
       {query.isPending ? <Message>Buscando a comparação…</Message> : !query.data?.available ? <Message>{query.data?.error ?? "Não consegui comparar agora."}</Message> : (
         <>
-          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 3xl:grid-cols-3">
             {rows.map((r) => (
               <li key={r.metric}>
                 <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -327,7 +329,7 @@ function Matches({ player, hero, onOpen }: { player: PlayerResponse; hero: HeroL
   const [shown, setShown] = useState(20);
   return (
       <Panel title="Últimas partidas" note="Toca numa partida para ver a linha do tempo dela.">
-        <ul className="space-y-1.5">
+        <ul className="grid grid-cols-1 gap-1.5 xl:grid-cols-2 3xl:grid-cols-3">
           {player.matches.slice(0, shown).map((m) => (
             <li key={m.id}>
               <button type="button" onClick={() => onOpen(m.id)} className="flex w-full items-center gap-3 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-left hover:bg-[var(--border)]">

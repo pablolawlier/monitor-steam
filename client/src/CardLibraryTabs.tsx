@@ -594,7 +594,7 @@ export function LibraryTab({
           Nenhum jogo encontrado com esse nome.
         </p>
       ) : (
-        <div className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6">
+        <div className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 sm:gap-x-3 xl:grid-cols-6 3xl:grid-cols-9 4xl:grid-cols-12">
           {games.map((game) => (
             <button
               key={game.appid}

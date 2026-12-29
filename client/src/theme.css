@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
+/* 3xl e 4xl: monitores largos (a partir de 1696 e 2240 px). */
 @theme {
+  --breakpoint-3xl: 106rem;
+  --breakpoint-4xl: 140rem;
   --radius-lg: 3px;
   --radius-xl: 3px;
   --radius-2xl: 3px;

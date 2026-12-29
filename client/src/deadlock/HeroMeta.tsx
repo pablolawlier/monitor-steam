@@ -67,7 +67,7 @@ export function MetaSection({
               <p className="mb-2 text-xs text-[var(--dim)]">
                 Toca numa build pra ver o ID e os itens dela.
               </p>
-              <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 3xl:grid-cols-3">
                 {meta.builds.map((build, i) => {
                   const open = openBuildId === build.buildId;
                   return (
@@ -153,7 +153,7 @@ export function MetaSection({
                   </select>
                 </label>
               </div>
-              <ul className="space-y-1.5">
+              <ul className="grid grid-cols-1 gap-1.5 xl:grid-cols-2 3xl:grid-cols-3">
                 {sortedItems.map((item, i) => {
                   const buyTime = formatBuyTime(item.avgBuyTimeS);
                   return (
@@ -234,7 +234,7 @@ export function MetaSection({
               <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
                 Ordem de habilidades mais usada
               </h5>
-              <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 3xl:grid-cols-3">
                 {meta.abilityOrders.map((order, i) => (
                   <li key={i} className="rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
                     <p className="text-sm font-bold text-[var(--text)]">
@@ -294,7 +294,7 @@ export function MetaSection({
               <h5 className="mb-2 text-sm font-extrabold text-[var(--text)]">
                 Qual habilidade maxar primeiro
               </h5>
-              <ul className="space-y-1.5">
+              <ul className="grid grid-cols-1 gap-1.5 xl:grid-cols-2 3xl:grid-cols-3">
                 {maxFirst.first.map((row, i) => (
                   <li
                     key={row.abilityId}

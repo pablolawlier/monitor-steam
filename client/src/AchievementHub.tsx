@@ -452,7 +452,7 @@ export function AchievementHub({
             >
               Jogos analisados
             </SectionTitle>
-            <ul className="grid gap-x-10 gap-y-4 xl:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-x-10 gap-y-4 xl:grid-cols-2 3xl:grid-cols-3">
               {sortedCovered.map((g) => (
                 <li key={g.appid}>
                   <div className="flex items-center gap-3">
@@ -488,7 +488,7 @@ export function AchievementHub({
                 <h3 className="mb-3 text-sm font-extrabold text-[var(--text)]">
                   Sem dados de conquistas ({stats.noData.length})
                 </h3>
-                <ul className="space-y-3">
+                <ul className="grid grid-cols-1 gap-x-10 gap-y-3 xl:grid-cols-2 3xl:grid-cols-3">
                   {stats.noData.map((g) => (
                     <li key={g.appid} className="flex items-center gap-3">
                       {g.game && <CapsuleThumb game={g.game} className="h-14 w-10" />}
@@ -523,7 +523,7 @@ export function AchievementHub({
               >
                 Jogos perfeitos
               </SectionTitle>
-              <ul className="space-y-3">
+              <ul className="grid grid-cols-1 gap-x-10 gap-y-3 xl:grid-cols-2 3xl:grid-cols-3">
                 {stats.perfect.map((g) => {
                   const game = g.game;
                   return (
@@ -546,7 +546,7 @@ export function AchievementHub({
           {stats.almost.length > 0 && (
             <section aria-label="Jogos quase lá" className="py-3">
               <SectionTitle>Quase lá — falta pouco pra fechar</SectionTitle>
-              <ul className="space-y-4">
+              <ul className="grid grid-cols-1 gap-x-10 gap-y-4 xl:grid-cols-2 3xl:grid-cols-3">
                 {stats.almost.map((g) => {
                   const game = g.game;
                   return (
@@ -611,7 +611,7 @@ export function AchievementHub({
                 Conquistas que muita gente já tem, em jogos que você tá quase zerando — as mais
                 fáceis de desbloquear pra fechar o jogo.
               </p>
-              <ul className="space-y-3">
+              <ul className="grid grid-cols-1 gap-x-10 gap-y-3 xl:grid-cols-2 3xl:grid-cols-3">
                 {stats.easyNext.map((e) => (
                   <li key={`${e.appid}-${e.achievement.apiname}`} className="flex items-start gap-3">
                     <AchIcon achievement={e.achievement} />

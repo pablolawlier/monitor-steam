@@ -668,7 +668,7 @@ export function AdminPanel({
               <h2 className="mb-3 heading text-[var(--text)]">
                 Aguardando aprovação ({pending.length})
               </h2>
-              <ul className="space-y-3">{pending.map(userCard)}</ul>
+              <ul className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2 3xl:grid-cols-3">{pending.map(userCard)}</ul>
             </section>
           )}
           {others.length > 0 && (
@@ -676,7 +676,7 @@ export function AdminPanel({
               <h2 className="mb-3 heading text-[var(--text)]">
                 Aprovados e rejeitados ({others.length})
               </h2>
-              <ul className="space-y-3">{others.map(userCard)}</ul>
+              <ul className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2 3xl:grid-cols-3">{others.map(userCard)}</ul>
             </section>
           )}
         </>

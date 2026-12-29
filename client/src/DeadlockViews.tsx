@@ -1299,7 +1299,7 @@ function MatchExplorer({
               {hero.matches} com {hero.name}.
             </p>
           )}
-          <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+          <ul className="grid max-h-80 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 xl:grid-cols-2 3xl:grid-cols-3">
             {sortedMatches.map((match) => {
               const active = selected?.matchId === match.matchId;
               const matchIsBest = best?.matchId === match.matchId;

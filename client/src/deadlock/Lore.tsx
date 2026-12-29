@@ -16,8 +16,8 @@ function Hero({ name }: { name: string }) {
  * `wide="all"` ocupa a linha inteira nas duas; `wide="two"`, só na de duas.
  */
 const WIDE = {
-  all: { section: "xl:col-span-full", text: "gap-12 xl:columns-2 min-[106rem]:columns-3 xl:[&>p]:break-inside-avoid" },
-  two: { section: "xl:col-span-full min-[106rem]:col-span-1", text: "gap-12 xl:columns-2 min-[106rem]:columns-1 xl:[&>p]:break-inside-avoid" },
+  all: { section: "xl:col-span-full", text: "gap-12 xl:columns-2 3xl:columns-3 xl:[&>p]:break-inside-avoid" },
+  two: { section: "xl:col-span-full 3xl:col-span-1", text: "gap-12 xl:columns-2 3xl:columns-1 xl:[&>p]:break-inside-avoid" },
 };
 
 function Chapter({ title, wide, children }: { title: string; wide?: keyof typeof WIDE; children: ReactNode }) {
@@ -42,7 +42,7 @@ export function Lore() {
   return (
     <article className="space-y-8">
       <header
-        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-[position:50%_5%] px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8 min-[106rem]:min-h-[32rem] min-[106rem]:bg-[position:50%_1%]"
+        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-[position:50%_5%] px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8 3xl:min-h-[32rem] 3xl:bg-[position:50%_1%]"
         style={{ backgroundImage: `linear-gradient(to top, rgb(8 25 29 / 0.92) 15%, rgb(8 25 29 / 0.15) 75%), url(${patronsUrl})` }}
       >
         <div className="max-w-2xl">
@@ -51,7 +51,7 @@ export function Lore() {
         </div>
       </header>
 
-      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 min-[106rem]:grid-cols-3 text-[var(--text)]">
+      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 3xl:grid-cols-3 text-[var(--text)]">
         <Chapter title="O Turbilhão">
           <p>
             Muita gente acredita que o sobrenatural chegou ao mundo há 50 anos. Não é verdade: ele sempre esteve por

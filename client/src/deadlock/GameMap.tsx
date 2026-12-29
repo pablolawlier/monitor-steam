@@ -149,8 +149,8 @@ function MapView({ map }: { map: MapResponse }) {
 
       {/* O mapa é quadrado: a largura dele para na altura da tela e os painéis ficam com o resto.
           Celular: tudo em fila. PC: mapa e camadas. Monitor largo: mapa, guia e camadas. */}
-      <div className="grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,calc(100dvh-6rem))_minmax(19rem,1fr)] min-[106rem]:grid-cols-[minmax(0,calc(100dvh-6rem))_minmax(22rem,1fr)_minmax(19rem,1fr)]">
-        <div className="min-w-0 space-y-3 min-[106rem]:row-span-2">
+      <div className="grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,calc(100dvh-6rem))_minmax(19rem,1fr)] 3xl:grid-cols-[minmax(0,calc(100dvh-6rem))_minmax(22rem,1fr)_minmax(19rem,1fr)]">
+        <div className="min-w-0 space-y-3 3xl:row-span-2">
           <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4 max-sm:[&_label]:flex-col max-sm:[&_label]:items-start max-sm:[&_label]:gap-1 max-sm:[&_select]:w-full">
             <Choice label="Rota de farm" value={lane} onChange={setLane}
               options={[["", "Nenhuma"], ...map.lanes.map((l) => [l.name, l.name] as const)]} />
@@ -177,7 +177,7 @@ function MapView({ map }: { map: MapResponse }) {
           {route && <RouteSteps route={route} map={map} />}
         </div>
 
-        <div className="mt-3 space-y-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 min-[106rem]:col-start-3">
+        <div className="mt-3 space-y-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 3xl:col-start-3">
           <div className="flex gap-2">
             <button type="button" onClick={() => setShown(new Set(LAYERS.map((l) => l.id)))} className="rounded-xl bg-[var(--surface-2)] px-4 text-sm font-bold text-[var(--text)]">Mostrar tudo</button>
             <button type="button" onClick={() => { setShown(new Set()); setSelected(null); }} className="rounded-xl bg-[var(--surface-2)] px-4 text-sm font-bold text-[var(--text)]">Limpar</button>
@@ -420,7 +420,7 @@ function RouteSteps({ route, map }: { route: FarmRoute; map: MapResponse }) {
 function Guide({ map }: { map: MapResponse }) {
   const timed = LAYERS.filter((l) => map.timers[l.id]);
   return (
-    <div className="mt-3 grid items-start gap-x-8 gap-y-6 lg:col-span-full lg:grid-cols-2 min-[106rem]:col-span-1 min-[106rem]:col-start-2 min-[106rem]:grid-cols-1">
+    <div className="mt-3 grid items-start gap-x-8 gap-y-6 lg:col-span-full lg:grid-cols-2 3xl:col-span-1 3xl:col-start-2 3xl:grid-cols-1">
       <Panel title="Como a partida anda">
         <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 text-base leading-relaxed text-[var(--text)]">
           <li>As tropas descem pelas três rotas: York, Broadway e Greenwich. Elas são a sua principal fonte de almas no começo.</li>
@@ -456,7 +456,7 @@ function Guide({ map }: { map: MapResponse }) {
 function Glossary({ map }: { map: MapResponse }) {
   return (
     <Panel title="O que é cada ponto">
-      <dl className="grid gap-x-8 sm:grid-cols-2 min-[106rem]:grid-cols-3">
+      <dl className="grid gap-x-8 sm:grid-cols-2 3xl:grid-cols-3">
         {LAYERS.map((l) => (
           <div key={l.id} className="flex gap-3 border-t border-[var(--border)] py-3">
             <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true">
