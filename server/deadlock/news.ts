@@ -46,7 +46,8 @@ export function fetchNews(): Promise<NewsItem[]> {
         url,
         source: r.source === "forum" ? "forum" : "steam",
         kind: isBalance(title) ? "balance" : "news",
-        text: htmlToText(String(r.content ?? "")).slice(0, 12000),
+        // Os patches grandes passam de 27 mil letras; cortar antes esconde heróis.
+        text: htmlToText(String(r.content ?? "")).slice(0, 60000),
       }];
     });
     if (items.length === 0) throw new Error("A API comunitária não devolveu novidades agora.");

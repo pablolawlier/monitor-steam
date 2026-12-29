@@ -2,10 +2,13 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { HeroRosterHero } from "../api";
+import { Link } from "../router";
 import { authAlerts, type AlertStatus } from "../auth";
 import { BarChart, LineChart } from "./charts";
 import { byHero } from "./playerStats";
-import { Message, Panel, Tile, count } from "./parts";
+import { Message, Panel, Portrait, Tile, count, heroPath } from "./parts";
+import { heroPatches, type HeroPatch } from "./patchNotes";
 import { useHeroRoster, useNews, usePlayer, usePulse } from "./queries";
 
 const dayLabel = (day: string): string => day.slice(5).split("-").reverse().join("/");
@@ -17,9 +20,13 @@ export function News({ steamId }: { steamId: string }) {
   const roster = useHeroRoster().data;
   // Os cinco heróis que a pessoa mais jogou nas últimas 200 partidas.
   const myHeroes = useMemo(() => {
-    const names = new Map(roster?.heroes.map((h) => [h.heroId, h.name]));
-    return byHero(player?.matches.slice(0, 200) ?? []).slice(0, 5).flatMap((h) => names.get(h.heroId) ?? []);
+    const heroes = new Map(roster?.heroes.map((h) => [h.heroId, h]));
+    return byHero(player?.matches.slice(0, 200) ?? []).slice(0, 5).flatMap((h) => heroes.get(h.heroId) ?? []);
   }, [player, roster]);
+  const changes = useMemo(() => {
+    const names = roster?.heroes.map((h) => h.name) ?? [];
+    return myHeroes.map((hero) => ({ hero, patches: heroPatches(news.data?.items ?? [], hero.name, names) }));
+  }, [myHeroes, roster, news.data]);
   const data = pulse.data;
   return (
     <div className="space-y-4">
@@ -44,11 +51,19 @@ export function News({ steamId }: { steamId: string }) {
         </>
       ) : <Message>{data?.error ?? "Não consegui medir o movimento do jogo agora."}</Message>}
 
+      {news.data && changes.length > 0 && (
+        <Panel title="O que mudou nos seus heróis" note="Os heróis que você mais jogou nas últimas partidas e a mudança mais recente de cada um. Frases livres ficam em inglês, como no patch.">
+          <ul className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2 3xl:grid-cols-3">
+            {changes.map(({ hero, patches }) => <HeroChanges key={hero.heroId} hero={hero} patches={patches} />)}
+          </ul>
+        </Panel>
+      )}
+
       <Panel title="Patches e notícias oficiais" note="Do fórum do Deadlock e da Steam, no idioma original.">
         {news.isPending ? <Message>Buscando novidades…</Message> : !news.data ? <Message>Não consegui buscar as novidades agora.</Message> : (
           <ul className="grid grid-cols-1 items-start gap-2 xl:grid-cols-2 3xl:grid-cols-3">
             {news.data.items.map((item, i) => {
-              const mentions = myHeroes.filter((name) => item.kind === "balance" && item.text.toLowerCase().includes(name.toLowerCase()));
+              const mentions = changes.filter((c) => c.patches.some((p) => p.id === item.id)).map((c) => c.hero.name);
               return (
                 <li key={item.id} className="has-[details[open]]:col-span-full">
                   <details open={i === 0} className="rounded-xl bg-[var(--surface-2)] px-4 py-3">
@@ -69,6 +84,52 @@ export function News({ steamId }: { steamId: string }) {
         )}
       </Panel>
       <Alerts />
+    </div>
+  );
+}
+
+function HeroChanges({ hero, patches }: { hero: HeroRosterHero; patches: HeroPatch[] }) {
+  const [latest, ...older] = patches;
+  return (
+    <li className="min-w-0 rounded-xl bg-[var(--surface-2)] p-4">
+      <Link to={heroPath(hero)} className="flex min-h-11 items-center gap-3">
+        <Portrait url={hero.iconUrl} name={hero.name} size="h-11 w-11" />
+        <span className="font-extrabold text-[var(--text)]">{hero.name}</span>
+      </Link>
+      {latest ? <PatchChanges patch={latest} /> : <p className="mt-2 text-sm text-[var(--dim)]">Sem mudanças nos últimos patches.</p>}
+      {older.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer py-1 text-sm font-bold text-[var(--accent)]">Mudanças anteriores ({older.length} {older.length === 1 ? "patch" : "patches"})</summary>
+          {older.map((patch) => <PatchChanges key={patch.id} patch={patch} />)}
+        </details>
+      )}
+    </li>
+  );
+}
+
+function PatchChanges({ patch }: { patch: HeroPatch }) {
+  const changes = patch.lines.filter((l) => !l.fix);
+  const fixes = patch.lines.filter((l) => l.fix);
+  const list = (lines: HeroPatch["lines"]) => (
+    <ul className="mt-1.5 space-y-1.5 text-sm leading-snug text-[var(--dim)]">
+      {lines.map((line, i) => (
+        <li key={i} className="break-words">{line.ability && <strong className="text-[var(--text)]">{line.ability}: </strong>}{line.text}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="mt-2">
+      <p className="text-xs font-semibold text-[var(--dim)]">
+        <a href={patch.url} target="_blank" rel="noreferrer" className="link">Patch de {new Date(patch.date).toLocaleDateString("pt-BR")}</a>
+        {patch.partial && " · prévia cortada, pode faltar mudança"}
+      </p>
+      {changes.length > 0 && list(changes)}
+      {fixes.length > 0 && (changes.length === 0 ? <><p className="mt-1.5 text-sm font-bold text-[var(--text)]">Só correções de bug</p>{list(fixes)}</> : (
+        <details className="mt-1.5">
+          <summary className="cursor-pointer py-1 text-sm font-semibold text-[var(--text)]">{fixes.length} {fixes.length === 1 ? "correção" : "correções"} de bug</summary>
+          {list(fixes)}
+        </details>
+      ))}
     </div>
   );
 }
