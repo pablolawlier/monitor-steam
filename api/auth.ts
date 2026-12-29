@@ -10,11 +10,13 @@
 // delete-steam-key.
 // Ops só de admin: list-users, approve, reject, set-role, create-reset.
 // Senha: reset-password (com o token do link). Avisos: alerts-get/save/remove.
+// Metas do Deadlock: goals-get/save.
 //
 // Sem o Redis configurado, qualquer op responde 503 auth_not_configured
 // (o banco ainda não existe — ver docs/AUTH-ARCHITECTURE.md, seção 2).
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { loadGoals, parseGoals, saveGoals } from "../server/goals.js";
 import { isDiscordWebhook, loadAlerts, removeAlerts, saveAlerts, sendDiscord } from "../server/alerts.js";
 import {
   deleteStoredSteamKey,
@@ -655,6 +657,23 @@ async function handleAlerts(body: Record<string, unknown>, req: VercelRequest): 
   };
 }
 
+// --- Metas pessoais (server/goals.ts) ---------------------------------------
+
+async function handleGoals(body: Record<string, unknown>, req: VercelRequest): Promise<Out> {
+  const user = await requireSession(req);
+  const steamId = asString(body.steamId)?.trim() ?? "";
+  if (!isValidSteamId(steamId)) {
+    return { status: 400, json: errBody("invalid_steamid", "O SteamID precisa ter 17 dígitos.") };
+  }
+  if (body.op === "goals-save") {
+    const goals = parseGoals(body.goals);
+    if (!goals) return { status: 400, json: errBody("invalid_goals", "Não entendi essa meta. Confere o número.") };
+    await saveGoals(user.id, steamId, goals);
+    return { status: 200, json: { goals } };
+  }
+  return { status: 200, json: { goals: await loadGoals(user.id, steamId) } };
+}
+
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
@@ -740,6 +759,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       case "alerts-save":
       case "alerts-remove":
         out = await handleAlerts(body, req);
+        break;
+      case "goals-get":
+      case "goals-save":
+        out = await handleGoals(body, req);
         break;
       default:
         res

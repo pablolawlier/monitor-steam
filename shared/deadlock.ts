@@ -54,6 +54,16 @@ export interface PlayerMatch {
   delta: number | null;
 }
 
+export type GoalMetric = "deaths" | "winRate" | "kda" | "soulsPerMin";
+
+/** Meta semanal da pessoa. `winRate` é fração; em `deaths`, menos é melhor. */
+export interface Goal {
+  metric: GoalMetric;
+  target: number;
+  /** null = todos os heróis. */
+  heroId: number | null;
+}
+
 export interface RankTier {
   tier: number;
   name: string;

@@ -151,6 +151,22 @@ test("alerts: only Discord URLs, and the URL never comes back", async () => {
   expect(sent).toHaveLength(1);
 });
 
+test("goals: per account and profile, bad input never overwrites", async () => {
+  const steamId = "76561198000000001";
+  const goal = { metric: "deaths", target: 5, heroId: null };
+  expect((await auth("goals-get", { steamId })).status).toBe(401);
+  expect((await auth("goals-save", { steamId, goals: [goal, { ...goal, target: 4 }] }, member)).body.goals).toEqual([{ ...goal, target: 4 }]);
+  for (const bad of [{ ...goal, target: "5" }, { ...goal, target: -1 }, { ...goal, metric: "toString" }, { ...goal, heroId: 1.5 }, null]) {
+    expect((await auth("goals-save", { steamId, goals: [bad] }, member)).body.error.code).toBe("invalid_goals");
+  }
+  expect((await auth("goals-save", { steamId: "1", goals: [] }, member)).status).toBe(400);
+  expect((await auth("goals-get", { steamId }, member)).body.goals).toEqual([{ ...goal, target: 4 }]);
+  expect((await auth("goals-get", { steamId: "76561198000000002" }, member)).body.goals).toEqual([]);
+  expect((await auth("goals-get", { steamId }, admin)).body.goals).toEqual([]);
+  await auth("goals-save", { steamId, goals: [] }, member);
+  expect((await auth("goals-get", { steamId }, member)).body.goals).toEqual([]);
+});
+
 test("cron: needs the secret, one entry per day, alerts on rank change", async () => {
   expect((await cron("wrong")).status).toBe(401);
   vi.stubEnv("CRON_SECRET", "");

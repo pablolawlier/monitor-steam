@@ -10,7 +10,7 @@ contas, cache e histórico.
 - **Comparar**: até quatro perfis lado a lado.
 - **Deadlock**
   - Meu jogo: rank, evolução por semana, comparação com o próprio rank, antes e
-    depois do patch, linha do tempo das partidas, retrospectiva da temporada.
+    depois do patch, metas semanais, linha do tempo das partidas, retrospectiva da temporada.
   - Heróis e Meta: builds, itens com impacto na vitória, confrontos e
     tendências, por período e rank.
   - Novidades: patches traduzidos, o que mudou nos seus heróis, movimento do jogo e avisos no Discord.

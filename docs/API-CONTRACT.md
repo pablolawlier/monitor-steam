@@ -891,6 +891,7 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `create-reset` | só admin | `{ userId }` | `200 { token }` — vale 1 h; o banco guarda só o hash. O link é `/redefinir#<token>` |
 | `reset-password` | público (rate limit 10/15min por IP) | `{ token, password }` | `200 { ok: true }` — uso único; encerra as sessões abertas da conta. Usado ou vencido → `400 invalid_reset` |
 | `alerts-get` / `alerts-save` / `alerts-remove` | com sessão | `{ webhook?, news, rank }` | `200 { configured, news, rank }` — só webhook do Discord; a URL nunca volta |
+| `goals-get` / `goals-save` | com sessão | `{ steamId, goals?: [{ metric, target, heroId }] }` | `200 { goals }` — até 8 metas por perfil; formato errado → `400 invalid_goals` |
 
 Erros próprios do auth (além dos da tabela geral): `401
 not_authenticated` (sem cookie ou sessão expirada), `403

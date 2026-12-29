@@ -11,6 +11,7 @@ import {
   bestStreak, byHero, byWeek, compareToRuler, filterMatches, rankPercentile, rankPosition, summarize, winRateRange,
   type Bucket, type ModeFilter,
 } from "./playerStats";
+import { Goals } from "./Goals";
 import { Choice, Message, Panel, Portrait, Tabs, Tile, count, decimal, pct, shortDate } from "./parts";
 import { useBenchmark, useHeroRoster, useNews, usePlayer, useSocial } from "./queries";
 
@@ -31,7 +32,7 @@ export interface MyGameProps {
 
 export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
   const { params } = useRoute();
-  const view = ["partidas", "historico", "companhia"].find((v) => v === params.get("ver")) ?? "evolucao";
+  const view = ["metas", "partidas", "historico", "companhia"].find((v) => v === params.get("ver")) ?? "evolucao";
   const playerQuery = usePlayer(steamId);
   const roster = useHeroRoster().data;
   const heroes = useMemo(() => new Map((roster?.heroes ?? []).map((h) => [h.heroId, h])), [roster]);
@@ -45,6 +46,7 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
         label="Meu jogo"
         items={[
           { to: "/deadlock", text: "Evolução", active: view === "evolucao" },
+          { to: "/deadlock?ver=metas", text: "Metas", active: view === "metas" },
           { to: "/deadlock?ver=partidas", text: "Partidas", active: view === "partidas" },
           { to: "/deadlock?ver=historico", text: "Histórico", active: view === "historico" },
           { to: "/deadlock?ver=companhia", text: "Companhia", active: view === "companhia" },
@@ -63,6 +65,8 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
             Tentar de novo
           </button>
         </Panel>
+      ) : view === "metas" ? (
+        <Goals steamId={steamId} player={player} heroes={roster?.heroes ?? []} />
       ) : view === "partidas" ? (
         <Matches player={player} hero={hero} onOpen={setOpenMatch} />
       ) : (

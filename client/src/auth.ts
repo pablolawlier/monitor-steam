@@ -7,6 +7,7 @@
 // mas o valor dela nunca volta do servidor: `me` só diz se há uma chave
 // guardada (`hasStoredKey`). Ver docs/AUTH-ARCHITECTURE.md, seção 5.
 
+import type { Goal } from "../../shared/deadlock";
 import { ApiError } from "./api";
 
 export type UserRole = "admin" | "user";
@@ -176,6 +177,12 @@ export async function authAlerts(
   body: { webhook?: string; news?: boolean; rank?: boolean } = {},
 ): Promise<AlertStatus> {
   return postAuth<AlertStatus>(`alerts-${action}`, body);
+}
+
+/** Metas do Deadlock, guardadas na conta para valer em qualquer aparelho. */
+export async function authGoals(steamId: string, save?: Goal[]): Promise<Goal[]> {
+  const res = await postAuth<{ goals: Goal[] }>(save ? "goals-save" : "goals-get", { steamId, goals: save });
+  return res.goals;
 }
 
 /**

@@ -146,6 +146,7 @@ criada depois também, mas aí só protege cadastros futuros.
 | `msauth:profiles:<userId>` | string (JSON) | `{ profiles: [{id, name, steamId}], activeId, updatedAt }` |
 | `msauth:reset:<sha256(token)>` | string (TTL 1 h) | `<id>` — link de nova senha, uso único |
 | `msauth:alerts:<userId>` | string (JSON) | webhook do Discord e avisos ligados |
+| `msauth:goals:<userId>` | string (JSON) | metas do Deadlock, por SteamID |
 | `msauth:rl:login:ip:<ip>` | contador (TTL 15 min) | tentativas de login por IP |
 | `msauth:rl:login:email-ip:<email>:<ip>` | contador (TTL 15 min) | tentativas de login por e-mail naquele IP |
 | `msauth:rl:login:email:<email>` | contador (TTL 15 min) | tentativas de login por e-mail, todos os IPs |

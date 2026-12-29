@@ -4,9 +4,8 @@ import type { ReactNode } from "react";
 import { Link, setParams, slugify } from "../router";
 import { useMetaFilter } from "./queries";
 
-export const count = (value: number): string => Math.round(value).toLocaleString("pt-BR");
-export const decimal = (value: number): string => value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-export const pct = (value: number): string => `${(value * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+export { count, decimal, pct } from "./numbers";
+
 export const shortDate = (unix: number): string =>
   new Date(unix * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
