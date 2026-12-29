@@ -1585,7 +1585,8 @@ export function DeadlockSection({
       {showMatchExplorer && !stats.partial && stats.heroes.length > 0 && (
         <MatchExplorer stats={stats} profile={profile} setNotice={setNotice} />
       )}
-      <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">
+      <div className="@container">
+      <div className="grid gap-x-4 gap-y-6 @xl:grid-cols-2">
       {favorite && (
         <div>
           <h4 className="mb-2 subheading text-[var(--text)]">Heróis mais jogados</h4>
@@ -1675,6 +1676,7 @@ export function DeadlockSection({
           </ul>
         </div>
       )}
+      </div>
       </div>
       {stats.patrons && (
         <div>

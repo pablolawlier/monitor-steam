@@ -1,6 +1,7 @@
 // Meta: todos os heróis no recorte escolhido, com tendência e os seus números.
 
 import { useMemo, useState } from "react";
+import type { HeroRosterHero } from "../api";
 import { Link } from "../router";
 import { Sparkline } from "./charts";
 import { byHero, filterMatches } from "./playerStats";
@@ -45,23 +46,39 @@ export function MetaTable({ steamId }: { steamId: string }) {
     .sort((a, b) => (b.mine!.winRate + b.hero.winRate) - (a.mine!.winRate + a.hero.winRate))
     .slice(0, 3);
 
+  const moved = rows.filter((r) => r.change !== null).sort((a, b) => b.change! - a.change!);
+  const movers = [
+    { title: "Subiram na semana", list: moved.filter((r) => r.change! > 0).slice(0, 3) },
+    { title: "Caíram na semana", list: moved.filter((r) => r.change! < 0).slice(-3).reverse() },
+  ];
+
   return (
     <div className="space-y-4">
       <MetaFilterBar />
-      {picks.length > 0 && (
-        <Panel title="Boas escolhas para você agora" note="Heróis acima de 50% no recorte e também nas suas partidas da temporada (mínimo de 10).">
-          <ul className="grid gap-2 sm:grid-cols-3">
-            {picks.map(({ hero, mine }) => (
-              <li key={hero.heroId}>
-                <Link to={heroPath(hero)} className="flex items-center gap-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5 hover:bg-[var(--border)]">
-                  <Portrait url={hero.iconUrl} name={hero.name} />
-                  <span className="text-sm font-bold text-[var(--text)]">{hero.name}<span className="block text-xs font-semibold text-[var(--dim)]">você {pct(mine!.winRate)} · geral {pct(hero.winRate)}</span></span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-4 xl:grid-cols-[minmax(0,1fr)_18rem] 3xl:grid-cols-[minmax(0,1fr)_26rem]">
+      {/* No PC os destaques ficam ao lado da tabela; só acompanham a rolagem se couberem na altura. */}
+      <aside aria-label="Destaques" className={`min-w-0 space-y-4 xl:order-last xl:[@media(min-height:56rem)]:sticky xl:[@media(min-height:56rem)]:top-4 ${picks.length === 0 ? "hidden xl:block" : ""}`}>
+        {picks.length > 0 && (
+          <Panel title="Boas escolhas para você agora" note="Heróis acima de 50% no recorte e também nas suas partidas da temporada (mínimo de 10).">
+            <ul className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
+              {picks.map(({ hero, mine }) => (
+                <HeroLine key={hero.heroId} hero={hero} note={`você ${pct(mine!.winRate)} · geral ${pct(hero.winRate)}`} />
+              ))}
+            </ul>
+          </Panel>
+        )}
+        {movers.map(({ title, list }, i) => list.length > 0 && (
+          <div key={title} className="hidden xl:block">
+            <Panel title={title} note={i === 0 ? "Última semana completa contra a anterior, em todos os ranks." : undefined}>
+              <ul className="grid gap-2">
+                {list.map(({ hero, change, trend }) => (
+                  <HeroLine key={hero.heroId} hero={hero} note={`${changeText(change!)} · ${pct(trend[trend.length - 1]!)} de vitórias`} />
+                ))}
+              </ul>
+            </Panel>
+          </div>
+        ))}
+      </aside>
       <Panel
         title="Heróis no recorte"
         note={roster?.available ? `Desde ${new Date(roster.windowStart ?? 0).toLocaleDateString("pt-BR")}. A tendência mostra as vitórias por semana da temporada, em todos os ranks.` : undefined}
@@ -91,7 +108,7 @@ export function MetaTable({ steamId }: { steamId: string }) {
                     <td className="hidden pl-3 text-[var(--dim)] sm:table-cell">{hero.banRate === null ? "—" : pct(hero.banRate)}</td>
                     <td className="hidden whitespace-nowrap pl-3 text-[var(--dim)] sm:table-cell">
                       <Sparkline values={trend} />
-                      <span className="ml-2 inline-block w-20 text-xs">{change === null ? "—" : `${change >= 0 ? "▲" : "▼"} ${(Math.abs(change) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`}</span>
+                      <span className="ml-2 inline-block w-20 text-xs">{change === null ? "—" : changeText(change)}</span>
                     </td>
                     <td className="pl-3">{mine ? <>{pct(mine.winRate)}<span className="block text-xs text-[var(--dim)]">{mine.matches} part.</span></> : <span className="text-[var(--dim)]">—</span>}</td>
                   </tr>
@@ -101,6 +118,21 @@ export function MetaTable({ steamId }: { steamId: string }) {
           </div>
         )}
       </Panel>
+      </div>
     </div>
+  );
+}
+
+const changeText = (change: number): string =>
+  `${change >= 0 ? "▲" : "▼"} ${(Math.abs(change) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`;
+
+function HeroLine({ hero, note }: { hero: HeroRosterHero; note: string }) {
+  return (
+    <li>
+      <Link to={heroPath(hero)} className="flex items-center gap-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5 hover:bg-[var(--border)]">
+        <Portrait url={hero.iconUrl} name={hero.name} />
+        <span className="text-sm font-bold text-[var(--text)]">{hero.name}<span className="block text-xs font-semibold text-[var(--dim)]">{note}</span></span>
+      </Link>
+    </li>
   );
 }

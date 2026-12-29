@@ -1,5 +1,5 @@
 import "./cardFonts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getAchievements } from "./api";
 import {
@@ -238,13 +238,15 @@ export function CardTab({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
-        <div className="h-fit lg:sticky lg:top-8">
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)] ${isDeadlock ? "3xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)_minmax(0,1fr)]" : ""}`}>
+        <div className={`h-fit lg:sticky lg:top-8 ${isDeadlock ? "lg:row-span-2 3xl:row-span-1" : ""}`}>
           <canvas
             ref={canvasRef}
             width={CARD_SIZES[format].w}
             height={CARD_SIZES[format].h}
-            className="mx-auto w-full max-w-[440px] rounded-3xl shadow-2xl"
+            // No PC a prévia acompanha a rolagem, então precisa caber na altura.
+            style={{ "--cabe": `min(440px, calc((100dvh - 6rem) * ${CARD_SIZES[format].w / CARD_SIZES[format].h}))` } as CSSProperties}
+            className="mx-auto w-full max-w-[440px] rounded-3xl shadow-2xl lg:max-w-(--cabe)"
             role="img"
             aria-label={`Prévia do card de ${game.name}: ${formatHours(game.playtimeForever)} jogadas por ${profile.personaName}`}
           />
@@ -502,18 +504,18 @@ export function CardTab({
               Copiar
             </button>
           </div>
-
-          {isDeadlock && (
-            <section aria-label="Stats do Deadlock" className="rounded-xl bg-[var(--surface)] p-4">
-              <h3 className="mb-3 font-extrabold text-[var(--text)]">Seu Deadlock em números</h3>
-              <DeadlockSection
-                stats={deadlock.data}
-                pending={deadlock.isPending}
-                setNotice={setNotice}
-              />
-            </section>
-          )}
         </div>
+
+        {isDeadlock && (
+          <section aria-label="Stats do Deadlock" className="h-fit rounded-xl bg-[var(--surface)] p-4 lg:col-start-2 3xl:col-start-3">
+            <h3 className="mb-3 font-extrabold text-[var(--text)]">Seu Deadlock em números</h3>
+            <DeadlockSection
+              stats={deadlock.data}
+              pending={deadlock.isPending}
+              setNotice={setNotice}
+            />
+          </section>
+        )}
       </div>
     </div>
   );
