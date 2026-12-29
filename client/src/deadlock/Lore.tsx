@@ -3,7 +3,7 @@
 // história geral do jogo.
 
 import type { ReactNode } from "react";
-import streetUrl from "../login/media/rest.jpg";
+import patronsUrl from "../assets/deadlock-poster.jpg";
 import { Link } from "../router";
 import { heroPath } from "./parts";
 
@@ -34,8 +34,8 @@ export function Lore() {
   return (
     <article className="space-y-8">
       <header
-        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-center px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
-        style={{ backgroundImage: `linear-gradient(to top, rgb(8 25 29 / 0.92) 15%, rgb(8 25 29 / 0.15) 75%), url(${streetUrl})` }}
+        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-[position:50%_5%] px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
+        style={{ backgroundImage: `linear-gradient(to top, rgb(8 25 29 / 0.92) 15%, rgb(8 25 29 / 0.15) 75%), url(${patronsUrl})` }}
       >
         <div className="max-w-2xl">
           <h2 className="title text-[var(--text)]">A Maçã Amaldiçoada</h2>
