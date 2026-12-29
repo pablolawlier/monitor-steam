@@ -480,6 +480,7 @@ depois do login e devolve a última cópia boa se a API de origem falhar.
 | `social` | `steamId` | 12 h | quem mais joga com e contra |
 | `match` | `steamId`, `matchId` | 7 dias | linha do tempo de uma partida |
 | `news` | — | sim | patches e notícias, só texto |
+| `map` | — | 24 h | posições, tempos e almas do mapa, e rotas de farm calculadas (`server/deadlock/farm.ts`) |
 | `pulse` | — | 30 min | jogadores agora, partidas por dia, picos guardados |
 | `trends` | — | 12 h | vitórias e escolha por herói, por semana |
 | `benchmark` | `heroId`, `tier` | 24 h | percentis de **partidas** (não de jogadores) em 30 dias |

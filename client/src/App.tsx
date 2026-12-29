@@ -364,6 +364,7 @@ const DEADLOCK_NAV = [
   { to: "/deadlock", label: "Meu jogo", area: "" },
   { to: "/deadlock/herois", label: "Heróis", area: "herois" },
   { to: "/deadlock/meta", label: "Meta", area: "meta" },
+  { to: "/deadlock/mapa", label: "Mapa", area: "mapa" },
   { to: "/deadlock/novidades", label: "Novidades", area: "novidades" },
   { to: "/deadlock/lore", label: "Lore", area: "lore" },
 ];

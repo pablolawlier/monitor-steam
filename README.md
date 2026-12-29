@@ -14,6 +14,7 @@ contas, cache e histórico.
   - Heróis e Meta: builds, itens com impacto na vitória, confrontos e
     tendências, por período e rank.
   - Novidades: patches, movimento do jogo e avisos no Discord.
+  - Mapa: objetivos, caixas, criaturas, tempos e rotas de farm sugeridas.
   - Lore: o mundo do jogo, resumido a partir das histórias dos heróis.
 
 ## Pastas

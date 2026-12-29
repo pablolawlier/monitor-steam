@@ -24,6 +24,7 @@ import {
   handleHeroSynergy,
   handleHeroVsItems,
 } from "../server/deadlock/heroes.js";
+import { handleMap } from "../server/deadlock/map.js";
 import { handleMatch } from "../server/deadlock/match.js";
 import { handleBuildDetail, handleHeroMeta } from "../server/deadlock/meta.js";
 import { fetchNews } from "../server/deadlock/news.js";
@@ -97,6 +98,7 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
   },
   news: async () => ({ items: await fetchNews() }),
   pulse: () => cachedOp("pulse", HOUR / 2, handlePulse, (d) => d.available && d.concurrent !== null),
+  map: () => cachedOp("map", 24 * HOUR, handleMap, isAvailable),
   trends: () => cachedOp("trends", 12 * HOUR, handleTrends, isAvailable),
   benchmark: (p) => {
     const hero = p.hero();

@@ -145,3 +145,55 @@ export interface MatchTimelineResponse {
     souls: number;
   }[];
 }
+
+/** 0 = Hidden King (Âmbar, embaixo), 1 = Archmother (Safira, em cima). */
+export type MapTeam = 0 | 1;
+
+/** Posição relativa na imagem do mapa: 0–1, a partir do canto de cima. */
+export interface MapPoint {
+  x: number;
+  y: number;
+  team?: MapTeam;
+}
+
+export type MapLayer =
+  | "patron" | "walker" | "guardian" | "rift" | "urn" | "bridge"
+  | "crate" | "heavyCrate" | "statue" | "campWeak" | "campMedium" | "campStrong" | "vault"
+  | "snack" | "shop" | "secretShop" | "teleporter" | "rope" | "bouncePad" | "vent" | "veil";
+
+/** Segundos: primeira aparição e intervalo até voltar. */
+export interface MapTimer {
+  first: number;
+  every: number;
+}
+
+export interface FarmStop extends MapPoint {
+  crates: number;
+  heavy: number;
+  camp: "campWeak" | "campMedium" | "campStrong" | "vault" | null;
+}
+
+export interface FarmRoute {
+  team: MapTeam;
+  lane: string;
+  /** "crates" = só caixas; "full" = caixas e criaturas. */
+  kind: "crates" | "full";
+  start: MapPoint;
+  stops: FarmStop[];
+  /** Volta completa em linha reta, sem contar paredes. */
+  meters: number;
+}
+
+export interface MapResponse {
+  available: boolean;
+  error: string | null;
+  images: { base: string; midTunnels: string | null; ratTunnels: string | null };
+  lanes: { name: string; color: string; points: [number, number][] }[];
+  points: Record<MapLayer, MapPoint[]>;
+  timers: Partial<Record<MapLayer | "midBoss", MapTimer>>;
+  /** Almas por caixa: base + por minuto de partida; `chance` de 0 a 1. */
+  crateSouls: Record<"crate" | "heavyCrate", { base: number; perMinute: number; chance: number }> | null;
+  /** Almas pela derrubada, para o time. */
+  bounties: { guardian: number; walker: number } | null;
+  routes: FarmRoute[];
+}

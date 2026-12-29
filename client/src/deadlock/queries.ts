@@ -3,7 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type {
-  BenchmarkResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, SocialResponse, TrendsResponse,
+  BenchmarkResponse, MapResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, SocialResponse, TrendsResponse,
 } from "../../../shared/deadlock";
 import {
   DEFAULT_FILTER, getBuildDetail, getDeadlock, getHeroCounters, getHeroMaxFirst, getHeroMeta, getHeroProfile,
@@ -43,6 +43,7 @@ export const useMatchTimeline = (steamId: string, matchId: number) =>
   useDl(["match", steamId, matchId], () => getDeadlock<MatchTimelineResponse>("match", { steamId, matchId }), 600);
 export const useNews = () => useDl(["news"], () => getDeadlock<{ items: NewsItem[] }>("news"), 30);
 export const usePulse = () => useDl(["pulse"], () => getDeadlock<PulseResponse>("pulse"), 10);
+export const useMap = () => useDl(["map"], () => getDeadlock<MapResponse>("map"), 720);
 export const useTrends = () => useDl(["trends"], () => getDeadlock<TrendsResponse>("trends"), 360);
 export const useBenchmark = (heroId: number | null, tier: number) =>
   useDl(
