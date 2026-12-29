@@ -252,6 +252,18 @@ export interface BuildRow {
   style: BuildStyle;
 }
 
+export interface BuildItemGap {
+  itemId: number;
+  name: string;
+  iconUrl: string | null;
+  /** Em quantas builds da lista o item aparece. */
+  builds: number;
+  /** Fração das partidas jogadas com essas builds. */
+  share: number;
+  /** Vitórias das builds com o item menos as das builds sem ele (fração). */
+  gain: number;
+}
+
 export interface BuildListResponse {
   available: boolean;
   error: string | null;
@@ -261,6 +273,8 @@ export interface BuildListResponse {
   totalMatches: number;
   totalWins: number;
   average: BuildStyle | null;
+  /** Itens que separam as builds, do maior ganho para a maior perda. */
+  items: BuildItemGap[];
   windowStart: string | null;
 }
 
@@ -282,6 +296,8 @@ export interface BuildStatsResponse {
   matches: number;
   winRate: number;
   items: BuildItemStat[];
+  /** Almas médias ao longo da partida: a build e todos com o herói. */
+  souls: { minute: number; build: number; hero: number }[];
   /** Ordem de habilidades mais seguida, ponto a ponto. */
   skillOrder: { abilities: { id: number; name: string; iconUrl: string | null }[]; points: number[]; share: number; winRate: number } | null;
   /** Fração que seguiu os 4 primeiros pontos escritos pelo autor. */

@@ -194,3 +194,11 @@ test("builds: rejects an unknown mode or duration before calling the API", async
   expect((await call({ op: "builds", heroId: "1", mode: "x&hero_ids=2" })).status).toBe(400);
   expect(upstreamCalls).toEqual([]);
 });
+
+test("builds: items are compared by matches, leaving out the ones that split nothing", async () => {
+  const { itemGaps } = await import("../server/deadlock/builds.js");
+  const b = (matches: number, wins: number, ...items: number[]) => ({ matches, wins, items: new Set(items) });
+  const gaps = itemGaps([b(100, 60, 1, 9), b(300, 180, 1, 9), b(100, 60, 1, 9), b(100, 50, 2, 9), b(200, 100, 2, 9), b(200, 100, 2, 9)]);
+  expect(gaps.map((g) => [g.itemId, g.builds, g.share, Number(g.gain.toFixed(3))])).toEqual([[1, 3, 0.5, 0.1], [2, 3, 0.5, -0.1]]);
+  expect(itemGaps([])).toEqual([]);
+});

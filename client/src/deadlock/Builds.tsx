@@ -1,13 +1,13 @@
 // Builds de um herói: tabela, build aberta ao lado e as análises embaixo.
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { BuildListResponse, BuildRow, BuildStatsResponse, BuildStyle } from "../../../shared/deadlock";
+import type { BuildItemGap, BuildListResponse, BuildRow, BuildStatsResponse, BuildStyle } from "../../../shared/deadlock";
 import type { BuildDetailItem } from "../api";
 import { copyText, formatBuyTime } from "../DeadlockViews";
 import { formatKda } from "../format";
 import { setParams, slugify, useRoute } from "../router";
-import { Sparkline, niceTicks, useWidth } from "./charts";
-import { keyItems, logTicks, margin, pickBuilds, pp, verdict, winRate, type SortKey, type Verdict } from "./buildMath";
+import { LineChart, Sparkline, niceTicks, useWidth } from "./charts";
+import { gapTicks, soulGaps, keyItems, logTicks, margin, pickBuilds, pp, verdict, winRate, type SortKey, type Verdict } from "./buildMath";
 import { byHero } from "./playerStats";
 import { Choice, Message, MetaFilterBar, Panel, Portrait, count, decimal } from "./parts";
 import { useBuildDetail, useBuildList, useBuildStats, useHeroRoster, usePlayer } from "./queries";
@@ -170,9 +170,12 @@ function HeroBuilds({ heroId, data, mode, duration, asked }: { heroId: number; d
         ) : <BuildAnalysis name={open?.name ?? `Build #${openId}`} row={open} stats={stats.data} average={average} style={data.average} />}
       </section>
       {data.builds.length >= 5 && (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-4 xl:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_32rem]">
         <Panel title="Todas as builds comparadas" note="Cada marca é uma build: mais à direita, mais jogada; mais alta, vence mais. Toca numa para abrir.">
           <Scatter builds={data.builds} average={average} openId={openId} onOpen={(id) => setParams({ build: String(id) })} />
         </Panel>
+        <ItemGaps items={data.items} />
+        </div>
       )}
     </>
   );
@@ -435,7 +438,52 @@ function BuildAnalysis({ name, row, stats, average, style }: { name: string; row
           </div>
         </div>
       </Panel>
+      <SoulCurve souls={stats.souls} />
     </>
+  );
+}
+
+const signed = (v: number): string =>
+  `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1, signDisplay: "exceptZero" }).replace("-", "−")}%`;
+
+function SoulCurve({ souls }: { souls: BuildStatsResponse["souls"] }) {
+  const gaps = soulGaps(souls);
+  return (
+    <Panel title="Almas ao longo da partida" note="Quanto a mais ou a menos de almas em cada minuto, contra a média de todos com o herói. A linha tracejada é a média.">
+      {gaps.length < 3 ? <Message>Poucas partidas para desenhar a curva.</Message> : (
+        <LineChart
+          title="Almas contra a média do herói"
+          points={gaps.map((g) => ({ label: `${g.minute} min`, at: g.minute, value: g.gap, note: `${count(g.build)} almas, média ${count(g.hero)}` }))}
+          format={signed} ticks={gapTicks(gaps.map((g) => g.gap))} reference={{ value: 0, label: "média" }} height={220}
+        />
+      )}
+    </Panel>
+  );
+}
+
+const SIDES = [["melhores", "Que vencem mais"], ["piores", "Que vencem menos"]] as const;
+
+function ItemGaps({ items }: { items: BuildItemGap[] }) {
+  const [side, setSide] = useState<(typeof SIDES)[number][0]>("melhores");
+  const list = side === "melhores" ? items.filter((i) => i.gain > 0) : items.filter((i) => i.gain < 0).reverse();
+  return (
+    <Panel
+      title="Itens que separam as builds"
+      note="Vitórias das builds da lista que trazem o item contra as que não trazem. Mostra o que anda junto, não prova que o item faz ganhar."
+      right={<Choice label="Builds" value={side} options={SIDES} onChange={setSide} />}
+    >
+      {list.length === 0 ? <Message>Nenhum item separa as builds nesse recorte.</Message> : (
+        <ol>
+          {list.slice(0, 8).map((i) => (
+            <li key={i.itemId} className="flex items-center gap-3 border-t border-[var(--border)] py-2">
+              <Portrait url={i.iconUrl} name={i.name} />
+              <span className="min-w-0 flex-1 text-sm font-bold text-[var(--text)]">{i.name}<span className="block text-xs font-normal text-[var(--dim)]">em {i.builds} builds</span></span>
+              <span className="text-right text-sm font-bold text-[var(--text)]">{pp(i.gain)}<span className="block text-xs font-normal text-[var(--dim)]">{whole(i.share)} das partidas</span></span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }
 

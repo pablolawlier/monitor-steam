@@ -164,7 +164,7 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
     const mode = p.buildMode();
     const duration = p.buildDuration();
     const w = await p.window();
-    return cachedOp(`builds2:${hero}:${mode}:${duration}:${w.key}`, 24 * HOUR, () => handleBuildList(hero, w, mode, duration), isAvailable);
+    return cachedOp(`builds3:${hero}:${mode}:${duration}:${w.key}`, 24 * HOUR, () => handleBuildList(hero, w, mode, duration), isAvailable);
   },
   "build-stats": async (p) => {
     const hero = p.hero();
@@ -173,7 +173,7 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
     const duration = p.buildDuration();
     const w = await p.window();
     return cachedOp(
-      `build-stats2:${hero}:${build}:${mode}:${duration}:${w.key}`, 24 * HOUR,
+      `build-stats3:${hero}:${build}:${mode}:${duration}:${w.key}`, 24 * HOUR,
       () => handleBuildStats(hero, build, w, mode, duration), isAvailable,
     );
   },

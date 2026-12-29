@@ -1,6 +1,6 @@
 // Contas da tela de builds. Sem rede e sem React: testado em buildMath.test.ts.
 
-import type { BuildItemStat, BuildRow, BuildStyle } from "../../../shared/deadlock";
+import type { BuildItemStat, BuildRow, BuildStatsResponse, BuildStyle } from "../../../shared/deadlock";
 
 export type Verdict = "acima" | "perto" | "abaixo";
 
@@ -66,6 +66,16 @@ export function keyItems(items: BuildItemStat[], count = 5): (BuildItemStat & { 
     .filter((i) => i.gain > 0)
     .sort((a, b) => b.gain - a.gain)
     .slice(0, count);
+}
+
+/** Almas da build contra a média do herói, em fração. */
+export const soulGaps = (souls: BuildStatsResponse["souls"]) => souls.map((s) => ({ ...s, gap: s.build / s.hero - 1 }));
+
+/** Eixo simétrico de pelo menos ±2%: diferença pequena tem que parecer pequena. */
+export function gapTicks(gaps: number[]): number[] {
+  const most = Math.max(...gaps.map(Math.abs), 0);
+  const step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((s) => s * 2 >= most) ?? Math.ceil(most / 2);
+  return [-2, -1, 0, 1, 2].map((n) => n * step);
 }
 
 /** Marcas 1-2-5 para uma escala logarítmica. */

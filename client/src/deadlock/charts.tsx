@@ -10,6 +10,8 @@ export interface ChartPoint {
   value: number | null;
   /** Linha extra na dica: "14 partidas". */
   note?: string;
+  /** Posição real no eixo, quando os pontos não têm o mesmo intervalo. */
+  at?: number;
 }
 
 interface ChartProps {
@@ -66,14 +68,21 @@ function Frame({
   const high = ticks[ticks.length - 1] ?? 1;
   const inner = Math.max(width - LEFT - RIGHT, 1);
   const bottom = height - BOTTOM;
-  const x = (i: number) => LEFT + (band ? ((i + 0.5) / n) * inner : n === 1 ? inner / 2 : (i / (n - 1)) * inner);
+  const first = points[0]?.at, last = points[n - 1]?.at;
+  const x = (i: number) => {
+    const at = points[i]?.at;
+    if (at !== undefined && first !== undefined && last !== undefined && last > first) return LEFT + ((at - first) / (last - first)) * inner;
+    return LEFT + (band ? ((i + 0.5) / n) * inner : n === 1 ? inner / 2 : (i / (n - 1)) * inner);
+  };
   const y = (v: number) => bottom - ((v - low) / (high - low || 1)) * (bottom - TOP);
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(inner / 64))));
   const point = active !== null ? points[active] : undefined;
 
   function track(e: PointerEvent<SVGSVGElement>) {
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT;
-    const i = band ? Math.floor((px / inner) * n) : Math.round((px / inner) * (n - 1));
+    const i = band
+      ? Math.floor((px / inner) * n)
+      : points.reduce((best, _, j) => (Math.abs(x(j) - LEFT - px) < Math.abs(x(best) - LEFT - px) ? j : best), 0);
     setActive(Math.min(n - 1, Math.max(0, i)));
   }
   function onKey(e: KeyboardEvent) {

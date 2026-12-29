@@ -4,6 +4,7 @@
 // não cobre as builds em uso, então nome e autor vêm build a build.
 
 import type { BuildListResponse, BuildRow, BuildStatsResponse, BuildStyle } from "../../shared/deadlock.js";
+import { remember } from "../responseCache.js";
 import { DAY, abilityCatalog, deadlockGet, heroCatalog, numField, rowsOf, shopCatalog } from "./client.js";
 import type { MetaWindow } from "./window.js";
 
@@ -38,13 +39,33 @@ const GENERATORS = /tracklock\.gg|deadlocklabs\.gg|deadlocked\.gg|lockmeta|curse
 const isStatNote = (note: string): boolean =>
   /\d\s*%/.test(note) && /\b(wr|win ?rate|wins?|winning|pick(ed|s| rate)?|buy rate|bought|purchased?|matches|games|popularity)\b/i.test(note);
 
+const modsOf = (info: Row): Row[] =>
+  rowsOf((info.details as { mod_categories?: unknown } | undefined)?.mod_categories).flatMap((c) => rowsOf(c.mods));
+
+/** Compara as builds que trazem cada item com as que não trazem, com peso
+ *  pelas partidas. Item em quase todas ou quase nenhuma não separa nada. */
+export function itemGaps(builds: { matches: number; wins: number; items: Set<number> }[]): { itemId: number; builds: number; share: number; gain: number }[] {
+  const matches = builds.reduce((n, b) => n + b.matches, 0);
+  const wins = builds.reduce((n, b) => n + b.wins, 0);
+  const by = new Map<number, { builds: number; matches: number; wins: number }>();
+  for (const b of builds) {
+    for (const id of b.items) {
+      const t = by.get(id) ?? { builds: 0, matches: 0, wins: 0 };
+      by.set(id, { builds: t.builds + 1, matches: t.matches + b.matches, wins: t.wins + b.wins });
+    }
+  }
+  return [...by]
+    .map(([itemId, t]) => ({ itemId, builds: t.builds, share: ratio(t.matches, matches), gain: ratio(t.wins, t.matches) - ratio(wins - t.wins, matches - t.matches) }))
+    .filter((i) => i.builds >= 3 && builds.length - i.builds >= 3 && i.share >= 0.1 && i.share <= 0.9)
+    .sort((a, b) => b.gain - a.gain);
+}
+
 /** Quem escreveu a build: gente ou ferramenta, e quanto foi anotado. */
 export function authorship(info: Row): { generated: boolean; noted: number } {
-  const details = info.details as { mod_categories?: unknown } | undefined;
   const items = new Set<number>();
   const written = new Set<number>();
   const automatic = new Set<number>();
-  for (const mod of rowsOf(details?.mod_categories).flatMap((c) => rowsOf(c.mods))) {
+  for (const mod of modsOf(info)) {
     const id = numField(mod.ability_id);
     const note = text(mod.annotation);
     items.add(id);
@@ -113,15 +134,16 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !
 
 export async function handleBuildList(heroId: number, w: MetaWindow, mode: BuildMode, duration: BuildDuration): Promise<BuildListResponse> {
   const empty: BuildListResponse = {
-    available: false, error: null, builds: [], totalBuilds: 0, totalMatches: 0, totalWins: 0, average: null, windowStart: null,
+    available: false, error: null, builds: [], totalBuilds: 0, totalMatches: 0, totalWins: 0, average: null, items: [], windowStart: null,
   };
   try {
     const today = Math.floor(Date.now() / 1000 / DAY) * DAY;
     const base = `/v1/analytics/hero-build-stats?hero_ids=${heroId}`;
-    const [statsRaw, weeksRaw, recentRaw] = await Promise.all([
+    const [statsRaw, weeksRaw, recentRaw, shop] = await Promise.all([
       deadlockGet(`${base}&min_matches=${MIN_MATCHES}&include_performance=true&${windowQuery(w, mode, duration)}`),
       deadlockGet(`${base}&bucket=start_time_week&min_matches=10&${windowQuery(w, mode, duration, Math.max(w.since, today - 5 * WEEK))}`).catch(() => []),
       deadlockGet(`${base}&min_matches=3&${windowQuery(w, mode, duration, Math.max(w.since, today - WEEK))}`).catch(() => []),
+      shopCatalog(),
     ]);
     const all = rowsOf(statsRaw).filter((r) => numField(r.hero_build_id) > 0 && numField(r.matches) > 0);
     if (all.length === 0) return { ...empty, error: "Nenhuma build com partidas suficientes nesse recorte. Tenta outro rank, período ou duração." };
@@ -173,11 +195,23 @@ export async function handleBuildList(heroId: number, w: MetaWindow, mode: Build
       totalMatches,
       totalWins: sum(all, "wins"),
       average: styleOf(all),
+      // Build que a API não devolveu fica fora: não sei que itens ela tem.
+      items: itemGaps(top.flatMap((r, i) => {
+        const items = new Set(modsOf(infos[i] ?? {}).map((m) => numField(m.ability_id)).filter((id) => shop.has(id)));
+        return items.size > 0 ? [{ matches: numField(r.matches), wins: numField(r.wins), items }] : [];
+      })).map((g) => ({ ...g, name: shop.get(g.itemId)?.name ?? "Item", iconUrl: shop.get(g.itemId)?.iconUrl ?? null })),
       windowStart: new Date(w.since * 1000).toISOString(),
     };
   } catch (e) {
     return { ...empty, error: e instanceof Error ? e.message : "Não consegui buscar as builds agora." };
   }
+}
+
+/** Segundo da partida -> almas médias, em pontos com amostra suficiente. */
+function soulsBy(raw: unknown): [number, number][] {
+  return rowsOf(raw)
+    .filter((r) => numField(r.samples) >= 30 && numField(r.net_worth_avg) > 0 && numField(r.game_time) <= 2400)
+    .map((r) => [numField(r.game_time), numField(r.net_worth_avg)]);
 }
 
 interface Node { path: number[]; matches: number; winRate: number }
@@ -202,17 +236,22 @@ const LENGTHS = [[0, 20], [20, 30], [30, 40], [40, null]] as const;
 
 export async function handleBuildStats(heroId: number, buildId: number, w: MetaWindow, mode: BuildMode, duration: BuildDuration): Promise<BuildStatsResponse> {
   const empty: BuildStatsResponse = {
-    available: false, error: null, matches: 0, winRate: 0, items: [], skillOrder: null, firstPoints: null, matchups: [], durations: [], players: [],
+    available: false, error: null, matches: 0, winRate: 0, items: [], souls: [], skillOrder: null, firstPoints: null, matchups: [], durations: [], players: [],
   };
   try {
     const q = `hero_build_id=${buildId}&${windowQuery(w, mode, duration)}`;
     const soft = (path: string) => deadlockGet(path).catch(() => []);
-    const [lengthsRaw, itemsRaw, treeRaw, enemiesRaw, playersRaw, info, shop, abilities, heroes] = await Promise.all([
+    const [lengthsRaw, itemsRaw, treeRaw, enemiesRaw, playersRaw, curveRaw, heroSouls, info, shop, abilities, heroes] = await Promise.all([
       deadlockGet(`/v1/analytics/hero-build-stats?hero_ids=${heroId}&bucket=duration&min_matches=1&${q}`),
       soft(`/v1/analytics/item-stats?hero_ids=${heroId}&min_matches=1&${q}`),
       soft(`/v1/analytics/ability-order-tree?hero_id=${heroId}&min_matches=5&${q}`),
       soft(`/v1/analytics/hero-counter-stats?same_lane_filter=false&min_matches=10&${q}`),
       soft(`/v1/analytics/scoreboards/players?sort_by=matches&hero_id=${heroId}&min_matches=1&limit=8&${q}`),
+      soft(`/v1/analytics/player-performance-curve?resolution=0&hero_ids=${heroId}&${q}`),
+      // A curva do herói é a mesma para todas as builds do recorte.
+      remember(`hero-souls:${heroId}:${mode}:${duration}:${w.key}`, DAY, async () =>
+        soulsBy(await deadlockGet(`/v1/analytics/player-performance-curve?resolution=0&hero_ids=${heroId}&${windowQuery(w, mode, duration)}`)),
+      ).catch((): [number, number][] => []),
       buildInfo(heroId, buildId),
       shopCatalog(),
       abilityCatalog(),
@@ -258,6 +297,10 @@ export async function handleBuildStats(heroId: number, buildId: number, w: MetaW
       matches,
       winRate: wins / matches,
       items,
+      souls: soulsBy(curveRaw).flatMap(([at, build]) => {
+        const hero = heroSouls.find(([t]) => t === at)?.[1];
+        return hero ? [{ minute: at / 60, build, hero }] : [];
+      }),
       skillOrder: path && path.path.length >= 4
         ? {
             abilities: [...new Set(path.path)].map((id) => ({ id, name: abilities.get(id)?.name ?? "Habilidade", iconUrl: abilities.get(id)?.iconUrl ?? null })),

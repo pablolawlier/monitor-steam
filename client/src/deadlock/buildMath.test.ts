@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { BuildRow } from "../../../shared/deadlock";
-import { keyItems, logTicks, pickBuilds, pp, verdict, type BuildFilter } from "./buildMath";
+import { gapTicks, soulGaps, keyItems, logTicks, pickBuilds, pp, verdict, type BuildFilter } from "./buildMath";
 
 const build = (buildId: number, extra: Partial<BuildRow> = {}): BuildRow => ({
   buildId, name: `Build ${buildId}`, author: null, language: 0, tags: [], updatedAt: 100, matches: 100, wins: 50, players: 10,
@@ -43,4 +43,11 @@ test("itens decisivos precisam de gente dos dois lados", () => {
   const item = (itemId: number, bought: number, winWith: number, winWithout: number | null) => ({ itemId, name: "", iconUrl: null, bought, avgBuyTimeS: null, winWith, winWithout });
   expect(keyItems([item(1, 0.99, 0.6, null), item(2, 0.05, 0.9, 0.5), item(3, 0.5, 0.6, 0.5), item(4, 0.5, 0.65, 0.5), item(5, 0.5, 0.4, 0.5), item(6, 0.95, 0.6, 0.3)]).map((i) => i.itemId)).toEqual([4, 3]);
   expect(logTicks(20, 700)).toEqual([20, 50, 100, 200, 500]);
+});
+
+test("curva de almas: diferença em fração, num eixo que não exagera", () => {
+  expect(soulGaps([{ minute: 5, build: 102, hero: 100 }])[0]?.gap).toBeCloseTo(0.02);
+  expect(gapTicks([0.001, -0.005])).toEqual([-0.02, -0.01, 0, 0.01, 0.02]);
+  expect(gapTicks([0.07])[4]).toBe(0.1);
+  expect(gapTicks([])).toHaveLength(5);
 });
