@@ -756,14 +756,15 @@ GET /api/deadlock?op=hero-vs-items&heroId=69&enemyId=76
   `hero-stats` + `hero-ban-stats` + `assets/heroes` (1 chamada cada).
   `totalMatches` = soma das partidas dos 44 heróis na janela.
 - `hero-profile` — identidade do herói: `complexity`, `heroType`,
-  `tags`, `gunTag`, `gender`, `colorHex`, `lore` (texto puro), arte,
+  `tags`, `gunTag`, `gender`, `colorHex`, `lore` (texto puro em
+  pt-BR; o texto original se a tradução faltar), arte,
   stats base (`startingStats`: vida, velocidade, sprint, stamina,
   dano corpo a corpo, regen) e ganho por nível (`levelUp`), e as 4
   habilidades em ordem (`abilities`: nome, ícone, `startTrained`,
   `description` + `tier2`/`tier3`, `properties` filtradas para
   cooldown/duração/alcance/cargas — valores 0 omitidos, cargas só
-  quando > 1). Fontes: `assets/heroes/{id}` +
-  `assets/items/by-hero-id/{id}`. **As descrições vêm com HTML/SVG
+  quando > 1). Fontes: `assets/heroes/{id}` (e com
+  `?language=brazilian`, só para `lore`) + `assets/items/by-hero-id/{id}`. **As descrições vêm com HTML/SVG
   inline da API e são sanitizadas para texto puro no servidor** —
   o cliente nunca renderiza HTML delas.
 - `hero-counters` — 5 piores (`worst`, menor win rate) e 5 melhores

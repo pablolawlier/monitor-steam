@@ -52,6 +52,11 @@ function community(path: string): Response {
       { id: 11, name: "Rapid Recharge", item_slot_type: "spirit", item_tier: 3 },
     ]);
   }
+  if (/^\/v1\/assets\/heroes\/\d/.test(path)) {
+    const pt = path.includes("language=brazilian");
+    return ok({ name: pt ? "Bruma" : "Haze", description: { lore: pt ? "Era uma vez<br>ela" : "Once upon a time" } });
+  }
+  if (path.startsWith("/v1/assets/items/by-hero-id")) return ok([]);
   if (path.startsWith("/v1/assets/heroes")) return ok([{ id: 1, name: "Infernus", images: {} }]);
   return new Response("{}", { status: 404 });
 }
@@ -152,4 +157,13 @@ test("own items exclude abilities and carry their own match base", async () => {
     { heroId: 1, matches: 2, items: [{ itemId: 10, matches: 2 }, { itemId: 11, matches: 1 }] },
   ]);
   expect(body.recentForm).toEqual({ matches: 2, wins: 1, results: [false, true] });
+});
+
+test("hero lore is in Portuguese, the name stays as in the game", async () => {
+  broken = ["/v1/assets/heroes/13?language"];
+  expect((await call({ op: "hero-profile", heroId: "13" })).body.lore).toBe("Once upon a time");
+  broken = [];
+  // The fallback was not cached: the translation shows up on the next call.
+  expect((await call({ op: "hero-profile", heroId: "13" })).body).toMatchObject({ heroName: "Haze", lore: "Era uma vez\nela" });
+  expect((await call({ op: "hero-profile", heroId: "27" })).body.lore).toContain("Kaori");
 });

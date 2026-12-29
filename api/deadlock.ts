@@ -137,7 +137,7 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
   },
   "hero-profile": (p) => {
     const hero = p.hero();
-    return cachedOp(`hero-profile:${hero}`, 24 * HOUR, () => handleHeroProfile(hero), isAvailable);
+    return cachedOp(`hero-profile2:${hero}`, 24 * HOUR, () => handleHeroProfile(hero), isAvailable);
   },
   "build-detail": (p) => {
     const hero = p.hero();

@@ -1,4 +1,5 @@
 import { deadlockGet, numField, shopCatalog } from "./client.js";
+import { HERO_LORE_PT } from "./lorePt.js";
 import type { MetaWindow } from "./window.js";
 
 // ---------------------------------------------------------------------------
@@ -11,7 +12,8 @@ import type { MetaWindow } from "./window.js";
 //
 //   hero-roster    hero-stats + hero-ban-stats + assets/heroes (1 call
 //                  each, all 44 playable heroes at once)
-//   hero-profile   assets/heroes/{id} + assets/items/by-hero-id/{id}
+//   hero-profile   assets/heroes/{id} (en + pt-BR, só para a história)
+//                  + assets/items/by-hero-id/{id}
 //   hero-counters  hero-counter-stats matrix (44x43, 1 call, filtered
 //                  server-side — the endpoint ignores hero_id)
 //   hero-synergy   hero-synergy-stats matrix (946 pairs, 1 call,
@@ -277,9 +279,11 @@ export async function handleHeroProfile(heroId: number): Promise<HeroProfileResp
     updatedAt: null,
   });
   try {
-    const [heroRaw, abilitiesRaw] = await Promise.all([
+    const [heroRaw, abilitiesRaw, heroPtRaw] = await Promise.all([
       deadlockGet(`/v1/assets/heroes/${heroId}`),
       deadlockGet(`/v1/assets/items/by-hero-id/${heroId}`),
+      // Só a história sai daqui: nomes e habilidades seguem como no app.
+      deadlockGet(`/v1/assets/heroes/${heroId}?language=brazilian`).catch(() => null),
     ]);
     if (typeof heroRaw !== "object" || heroRaw === null) {
       return fail("Não encontrei esse herói na API comunitária.");
@@ -290,10 +294,11 @@ export async function handleHeroProfile(heroId: number): Promise<HeroProfileResp
     const images = (hero.images ?? {}) as Record<string, string | undefined>;
     const colors = (hero.colors ?? {}) as Record<string, string | undefined>;
     const description = (hero.description ?? {}) as Record<string, unknown>;
-    const lore =
-      typeof description.lore === "string" && description.lore.trim()
-        ? stripHtml(description.lore)
-        : null;
+    const descriptionPt = ((heroPtRaw as Record<string, unknown> | null)?.description ??
+      {}) as Record<string, unknown>;
+    const loreOf = (d: Record<string, unknown>): string | null =>
+      typeof d.lore === "string" && d.lore.trim() ? stripHtml(d.lore) : null;
+    const lore = HERO_LORE_PT[heroId] ?? loreOf(descriptionPt) ?? loreOf(description);
 
     const startingStatsRaw = (hero.starting_stats ?? {}) as Record<
       string,
