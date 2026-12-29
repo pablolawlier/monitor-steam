@@ -11,12 +11,20 @@ function Hero({ name }: { name: string }) {
   return <Link to={heroPath({ name })} className="link">{name}</Link>;
 }
 
-/** `wide`: em tela grande ocupa a largura toda, com o texto em duas colunas. */
-function Chapter({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+/**
+ * Em tela grande a página tem duas colunas; em monitor largo, três.
+ * `wide="all"` ocupa a linha inteira nas duas; `wide="two"`, só na de duas.
+ */
+const WIDE = {
+  all: { section: "xl:col-span-full", text: "gap-12 xl:columns-2 min-[106rem]:columns-3 xl:[&>p]:break-inside-avoid" },
+  two: { section: "xl:col-span-full min-[106rem]:col-span-1", text: "gap-12 xl:columns-2 min-[106rem]:columns-1 xl:[&>p]:break-inside-avoid" },
+};
+
+function Chapter({ title, wide, children }: { title: string; wide?: keyof typeof WIDE; children: ReactNode }) {
   return (
-    <section className={wide ? "xl:col-span-2" : ""}>
+    <section className={wide && WIDE[wide].section}>
       <h3 className="heading mb-3 text-[var(--text)]">{title}</h3>
-      <div className={`space-y-3 ${wide ? "gap-12 xl:columns-2 xl:[&>p]:break-inside-avoid" : ""}`}>{children}</div>
+      <div className={`space-y-3 ${wide ? WIDE[wide].text : ""}`}>{children}</div>
     </section>
   );
 }
@@ -34,7 +42,7 @@ export function Lore() {
   return (
     <article className="space-y-8">
       <header
-        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-[position:50%_5%] px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8"
+        className="cut-bottom -mx-4 -mt-4 flex min-h-72 items-end bg-cover bg-[position:50%_5%] px-4 pb-14 pt-8 sm:mx-0 sm:mt-0 sm:min-h-96 sm:px-8 min-[106rem]:min-h-[32rem] min-[106rem]:bg-[position:50%_1%]"
         style={{ backgroundImage: `linear-gradient(to top, rgb(8 25 29 / 0.92) 15%, rgb(8 25 29 / 0.15) 75%), url(${patronsUrl})` }}
       >
         <div className="max-w-2xl">
@@ -43,7 +51,7 @@ export function Lore() {
         </div>
       </header>
 
-      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 text-[var(--text)]">
+      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 min-[106rem]:grid-cols-3 text-[var(--text)]">
         <Chapter title="O Turbilhão">
           <p>
             Muita gente acredita que o sobrenatural chegou ao mundo há 50 anos. Não é verdade: ele sempre esteve por
@@ -70,7 +78,7 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <Chapter title="Nova Iorque" wide>
+        <Chapter title="Nova Iorque" wide="two">
           <p>
             A cidade ganhou o apelido de <strong>Maçã Amaldiçoada</strong>. Nela, <Hero name="Infernus" />, uma
             criatura de outra dimensão que domina o fogo, trabalha em um bar. A unicórnio <Hero name="Celeste" /> se
@@ -83,7 +91,7 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <Chapter title="Quem disputa o poder" wide>
+        <Chapter title="Quem disputa o poder" wide="all">
           <dl className="border-b border-[var(--border)]">
             {FACTIONS.map((f) => (
               <div key={f.name} className="break-inside-avoid border-t border-[var(--border)] py-3 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-4 xl:block">
@@ -94,7 +102,7 @@ export function Lore() {
           </dl>
         </Chapter>
 
-        <Chapter title="Os Patronos e o Ritual" wide>
+        <Chapter title="Os Patronos e o Ritual" wide="all">
           <p>
             Além do nosso mundo existem os <strong>Patronos</strong>. Há quem queira invocá-los, cada um pelo seu
             motivo. <Hero name="Viscous" /> quer proteger o oceano do Adversário, um predador que aterroriza as
@@ -111,7 +119,7 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <p className="border-t border-[var(--border)] pt-4 text-sm xl:col-span-2 text-[var(--dim)]">
+        <p className="border-t border-[var(--border)] pt-4 text-sm xl:col-span-full text-[var(--dim)]">
           Resumo feito pelo Monitor Steam a partir das histórias dos heróis, não um texto oficial. Duas ligações são
           interpretação nossa: que o Turbilhão, o portal do Central Park e os “50 anos” são o mesmo evento, e que o
           Ritual serve para invocar os Patronos.

@@ -482,13 +482,16 @@ function Rail({
 }
 
 function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
+  // A Lore é só leitura e imagem: em tela grande usa a largura toda.
+  const [section, area] = useRoute().parts;
+  const width = section === "deadlock" && area === "lore" ? "max-w-[2400px]" : "max-w-[1240px]";
   return (
     <div className="min-h-dvh lg:flex">
       <a href="#conteudo" className="sr-only z-40 rounded-xl bg-[var(--text)] font-extrabold text-[var(--on-accent)] focus:not-sr-only focus:fixed focus:px-5 focus:py-3 focus:left-4 focus:top-4">
         Pular para o conteúdo
       </a>
       {rail}
-      <main id="conteudo" tabIndex={-1} className={`w-full min-w-0 px-4 outline-none sm:px-8 ${rail ? "max-w-[1240px] pb-28 pt-5 lg:px-10 lg:pb-16 lg:pt-8" : "py-10"}`}>
+      <main id="conteudo" tabIndex={-1} className={`w-full min-w-0 px-4 outline-none sm:px-8 ${rail ? `${width} pb-28 pt-5 lg:px-10 lg:pb-16 lg:pt-8` : "py-10"}`}>
         {children}
       </main>
     </div>
