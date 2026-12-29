@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import { ApiError, SIGNED_OUT_EVENT, setApiBase } from "./api";
+import { setupInstall } from "./install";
 import "./theme.css";
 
 // Local dev / preview against a deployed backend: build or run with
@@ -10,6 +11,8 @@ import "./theme.css";
 // talks to /api on the same origin (the Vercel deploy).
 const apiBase = import.meta.env.VITE_API_BASE as string | undefined;
 if (apiBase) setApiBase(apiBase);
+
+setupInstall();
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({

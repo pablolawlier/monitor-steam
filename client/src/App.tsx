@@ -44,6 +44,7 @@ import { featuredGame, formatDate, type Dashboard, type Game } from "./format";
 import { MonitorTab } from "./MonitorTab";
 import { Link, navigate, setParams, useRoute } from "./router";
 import { formatClock, Icon, ICONS, Modal, Toast } from "./ui";
+import { InstallButton } from "./install";
 
 // Cada área baixa o próprio código só quando é aberta.
 const CardTab = lazy(() => import("./CardLibraryTabs").then((m) => ({ default: m.CardTab })));
@@ -456,6 +457,7 @@ function Rail({
           </option>
         ))}
       </select>
+      <InstallButton className={railButton} />
       <button type="button" onClick={onOpenProfiles} aria-label="Perfis" className={railButton}>
         <Icon path={ICONS.users} />
         <span className="hidden lg:inline">Perfis</span>

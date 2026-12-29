@@ -8,6 +8,8 @@ contas, cache e histórico.
   caça-conquistas.
 - **Card**: imagem do jogo em três formatos, e card animado de partidas.
 - **Comparar**: até quatro perfis lado a lado.
+- **No celular**: dá para instalar pelo botão no topo; abre em tela cheia, com
+  ícone próprio.
 - **Deadlock**
   - Meu jogo: rank, evolução por semana, comparação com o próprio rank, antes e
     depois do patch, metas semanais, linha do tempo das partidas, retrospectiva da temporada.
