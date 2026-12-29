@@ -365,6 +365,7 @@ const DEADLOCK_NAV = [
   { to: "/deadlock/herois", label: "Heróis", area: "herois" },
   { to: "/deadlock/meta", label: "Meta", area: "meta" },
   { to: "/deadlock/novidades", label: "Novidades", area: "novidades" },
+  { to: "/deadlock/lore", label: "Lore", area: "lore" },
 ];
 
 /** Coluna à esquerda em telas grandes; no celular, linha no topo e a

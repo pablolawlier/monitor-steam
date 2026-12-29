@@ -82,7 +82,7 @@ export function MetaFilterBar() {
 
 export function Tabs({ label, items }: { label: string; items: { to: string; text: string; active: boolean }[] }) {
   return (
-    <nav aria-label={label} className="flex gap-6 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] border-[var(--border)]">
+    <nav aria-label={label} className="flex gap-4 overflow-x-auto sm:gap-6 overflow-y-hidden border-b [scrollbar-width:none] border-[var(--border)]">
       {items.map((item) => (
         <Link
           key={item.to}
