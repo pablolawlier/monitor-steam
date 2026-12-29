@@ -482,9 +482,9 @@ function Rail({
 }
 
 function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
-  // A Lore é só leitura e imagem: em tela grande usa a largura toda.
+  // O Mapa e a Lore usam a largura toda em tela grande.
   const [section, area] = useRoute().parts;
-  const width = section === "deadlock" && area === "lore" ? "max-w-[2400px]" : "max-w-[1240px]";
+  const width = section === "deadlock" && (area === "mapa" || area === "lore") ? "max-w-[2400px]" : "max-w-[1240px]";
   return (
     <div className="min-h-dvh lg:flex">
       <a href="#conteudo" className="sr-only z-40 rounded-xl bg-[var(--text)] font-extrabold text-[var(--on-accent)] focus:not-sr-only focus:fixed focus:px-5 focus:py-3 focus:left-4 focus:top-4">
