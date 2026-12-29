@@ -1,6 +1,6 @@
 // Contas da tela de builds. Sem rede e sem React: testado em buildMath.test.ts.
 
-import type { BuildItemStat, BuildRow } from "../../../shared/deadlock";
+import type { BuildItemStat, BuildRow, BuildStyle } from "../../../shared/deadlock";
 
 export type Verdict = "acima" | "perto" | "abaixo";
 
@@ -18,15 +18,18 @@ export const pp = (value: number): string =>
 
 export const winRate = (b: Pick<BuildRow, "wins" | "matches">): number => b.wins / b.matches;
 
-export type SortKey = "partidas" | "jogadores" | "vitorias" | "escolha" | "atualizada";
+type RowKey = "partidas" | "jogadores" | "vitorias" | "escolha" | "atualizada";
+export type SortKey = RowKey | keyof BuildStyle;
 
-const VALUE: Record<SortKey, (b: BuildRow) => number> = {
+const VALUE: Record<RowKey, (b: BuildRow) => number> = {
   partidas: (b) => b.matches,
   jogadores: (b) => b.players,
   vitorias: winRate,
   escolha: (b) => b.pickShift ?? -Infinity,
   atualizada: (b) => b.updatedAt ?? 0,
 };
+
+const sortValue = (b: BuildRow, key: SortKey): number => (key in VALUE ? VALUE[key as RowKey](b) : b.style[key as keyof BuildStyle]);
 
 export interface BuildFilter {
   text: string;
@@ -35,6 +38,10 @@ export interface BuildFilter {
   minMatches: number;
   /** Unix: só builds atualizadas a partir daqui. */
   updatedSince: number;
+  minPlayers: number;
+  generated: "todas" | "sem" | "so";
+  /** Fração mínima de itens com nota do autor; null = tanto faz, 0 = alguma. */
+  minNoted: number | null;
 }
 
 export function pickBuilds(builds: BuildRow[], f: BuildFilter, sort: SortKey, ascending: boolean): BuildRow[] {
@@ -44,8 +51,11 @@ export function pickBuilds(builds: BuildRow[], f: BuildFilter, sort: SortKey, as
     (f.tag === null || b.tags.includes(f.tag)) &&
     (f.language === null || b.language === f.language) &&
     (f.updatedSince === 0 || (b.updatedAt ?? 0) >= f.updatedSince) &&
+    b.players >= f.minPlayers &&
+    (f.generated === "todas" || b.generated === (f.generated === "so")) &&
+    (f.minNoted === null || (b.noted > 0 && b.noted >= f.minNoted)) &&
     (text === "" || `${b.name} ${b.author ?? ""} ${b.buildId}`.toLowerCase().includes(text)));
-  return list.sort((a, b) => (VALUE[sort](b) - VALUE[sort](a) || b.matches - a.matches) * (ascending ? -1 : 1));
+  return list.sort((a, b) => (sortValue(b, sort) - sortValue(a, sort) || b.matches - a.matches) * (ascending ? -1 : 1));
 }
 
 /** Itens com que a build mais ganha a mais, entre os que muita gente comprou

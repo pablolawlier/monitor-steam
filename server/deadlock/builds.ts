@@ -14,12 +14,46 @@ const WEEK = 7 * DAY;
 export const BUILD_MODES = ["todas", "ranked", "unranked"] as const;
 export type BuildMode = (typeof BUILD_MODES)[number];
 
+/** Duração da partida: curta, média ou longa, nos limites da API (segundos). */
+const DURATIONS = {
+  todas: "",
+  curta: "&max_duration_s=1199",
+  media: "&min_duration_s=1200&max_duration_s=2399",
+  longa: "&min_duration_s=2400",
+} as const;
+export type BuildDuration = keyof typeof DURATIONS;
+export const BUILD_DURATIONS = Object.keys(DURATIONS) as BuildDuration[];
+
 type Row = Record<string, unknown>;
 const sum = (rows: Row[], field: string): number => rows.reduce((n, r) => n + numField(r[field]), 0);
 const ratio = (a: number, b: number): number => (b > 0 ? a / b : 0);
 
-function windowQuery(w: MetaWindow, mode: BuildMode, since = w.since): string {
-  return `min_unix_timestamp=${since}${w.minBadge ? `&min_average_badge=${w.minBadge}` : ""}${mode === "todas" ? "" : `&match_mode=${mode}`}`;
+function windowQuery(w: MetaWindow, mode: BuildMode, duration: BuildDuration, since = w.since): string {
+  return `min_unix_timestamp=${since}${w.minBadge ? `&min_average_badge=${w.minBadge}` : ""}${mode === "todas" ? "" : `&match_mode=${mode}`}${DURATIONS[duration]}`;
+}
+
+/** Sites que publicam builds montadas a partir de estatísticas. */
+const GENERATORS = /tracklock\.gg|deadlocklabs\.gg|deadlocked\.gg|lockmeta|cursedapple\.gg|blitz\.?gg|buildlock\.io/i;
+/** Nota automática: porcentagem junto de vitória, escolha ou amostra. */
+const isStatNote = (note: string): boolean =>
+  /\d\s*%/.test(note) && /\b(wr|win ?rate|wins?|winning|pick(ed|s| rate)?|buy rate|bought|purchased?|matches|games|popularity)\b/i.test(note);
+
+/** Quem escreveu a build: gente ou ferramenta, e quanto foi anotado. */
+export function authorship(info: Row): { generated: boolean; noted: number } {
+  const details = info.details as { mod_categories?: unknown } | undefined;
+  const items = new Set<number>();
+  const written = new Set<number>();
+  const automatic = new Set<number>();
+  for (const mod of rowsOf(details?.mod_categories).flatMap((c) => rowsOf(c.mods))) {
+    const id = numField(mod.ability_id);
+    const note = text(mod.annotation);
+    items.add(id);
+    if (note) (isStatNote(note) ? automatic : written).add(id);
+  }
+  return {
+    generated: GENERATORS.test(`${text(info.name) ?? ""} ${text(info.description) ?? ""}`) || (automatic.size >= 3 && automatic.size > written.size),
+    noted: ratio(written.size, items.size),
+  };
 }
 
 /** Totais de uma ou mais builds viram médias (com peso pelas partidas). */
@@ -77,7 +111,7 @@ async function steamNames(ids: number[]): Promise<Map<number, Row>> {
 }
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
 
-export async function handleBuildList(heroId: number, w: MetaWindow, mode: BuildMode): Promise<BuildListResponse> {
+export async function handleBuildList(heroId: number, w: MetaWindow, mode: BuildMode, duration: BuildDuration): Promise<BuildListResponse> {
   const empty: BuildListResponse = {
     available: false, error: null, builds: [], totalBuilds: 0, totalMatches: 0, totalWins: 0, average: null, windowStart: null,
   };
@@ -85,12 +119,12 @@ export async function handleBuildList(heroId: number, w: MetaWindow, mode: Build
     const today = Math.floor(Date.now() / 1000 / DAY) * DAY;
     const base = `/v1/analytics/hero-build-stats?hero_ids=${heroId}`;
     const [statsRaw, weeksRaw, recentRaw] = await Promise.all([
-      deadlockGet(`${base}&min_matches=${MIN_MATCHES}&include_performance=true&${windowQuery(w, mode)}`),
-      deadlockGet(`${base}&bucket=start_time_week&min_matches=10&${windowQuery(w, mode, Math.max(w.since, today - 5 * WEEK))}`).catch(() => []),
-      deadlockGet(`${base}&min_matches=3&${windowQuery(w, mode, Math.max(w.since, today - WEEK))}`).catch(() => []),
+      deadlockGet(`${base}&min_matches=${MIN_MATCHES}&include_performance=true&${windowQuery(w, mode, duration)}`),
+      deadlockGet(`${base}&bucket=start_time_week&min_matches=10&${windowQuery(w, mode, duration, Math.max(w.since, today - 5 * WEEK))}`).catch(() => []),
+      deadlockGet(`${base}&min_matches=3&${windowQuery(w, mode, duration, Math.max(w.since, today - WEEK))}`).catch(() => []),
     ]);
     const all = rowsOf(statsRaw).filter((r) => numField(r.hero_build_id) > 0 && numField(r.matches) > 0);
-    if (all.length === 0) return { ...empty, error: "Nenhuma build com partidas suficientes nesse recorte. Tenta outro rank ou período." };
+    if (all.length === 0) return { ...empty, error: "Nenhuma build com partidas suficientes nesse recorte. Tenta outro rank, período ou duração." };
 
     const top = all.sort((a, b) => numField(b.matches) - numField(a.matches)).slice(0, MAX_BUILDS);
     const infos = await pool(top, 12, (r) => buildInfo(heroId, numField(r.hero_build_id)));
@@ -116,6 +150,7 @@ export async function handleBuildList(heroId: number, w: MetaWindow, mode: Build
         author: text(names.get(numField(info.author_account_id))?.personaname),
         language: typeof info.language === "number" ? info.language : null,
         tags: Array.isArray(info.tags) ? [...new Set(info.tags.filter((t): t is number => typeof t === "number"))] : [],
+        ...authorship(info),
         updatedAt: numField(info.last_updated_timestamp) || null,
         matches,
         wins: numField(r.wins),
@@ -165,12 +200,12 @@ export function commonPath(nodes: Node[], total: number): Node | null {
 
 const LENGTHS = [[0, 20], [20, 30], [30, 40], [40, null]] as const;
 
-export async function handleBuildStats(heroId: number, buildId: number, w: MetaWindow, mode: BuildMode): Promise<BuildStatsResponse> {
+export async function handleBuildStats(heroId: number, buildId: number, w: MetaWindow, mode: BuildMode, duration: BuildDuration): Promise<BuildStatsResponse> {
   const empty: BuildStatsResponse = {
     available: false, error: null, matches: 0, winRate: 0, items: [], skillOrder: null, firstPoints: null, matchups: [], durations: [], players: [],
   };
   try {
-    const q = `hero_build_id=${buildId}&${windowQuery(w, mode)}`;
+    const q = `hero_build_id=${buildId}&${windowQuery(w, mode, duration)}`;
     const soft = (path: string) => deadlockGet(path).catch(() => []);
     const [lengthsRaw, itemsRaw, treeRaw, enemiesRaw, playersRaw, info, shop, abilities, heroes] = await Promise.all([
       deadlockGet(`/v1/analytics/hero-build-stats?hero_ids=${heroId}&bucket=duration&min_matches=1&${q}`),

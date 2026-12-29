@@ -1,6 +1,6 @@
 // Builds de um herói: tabela, build aberta ao lado e as análises embaixo.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BuildListResponse, BuildRow, BuildStatsResponse, BuildStyle } from "../../../shared/deadlock";
 import type { BuildDetailItem } from "../api";
 import { copyText, formatBuyTime } from "../DeadlockViews";
@@ -15,6 +15,12 @@ import { useBuildDetail, useBuildList, useBuildStats, useHeroRoster, usePlayer }
 const MODES = [["todas", "Normal + ranqueada"], ["ranked", "Só ranqueada"], ["unranked", "Só normal"]] as const;
 const MINIMUMS = [["0", "20 ou mais"], ["100", "100 ou mais"], ["1000", "1.000 ou mais"], ["10000", "10.000 ou mais"]] as const;
 const UPDATED = [["0", "Qualquer data"], ["7", "Últimos 7 dias"], ["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"]] as const;
+const DURATIONS = [["todas", "Qualquer duração"], ["curta", "Menos de 20 min"], ["media", "20 a 40 min"], ["longa", "40 min ou mais"]] as const;
+const GENERATED = [["todas", "Mostrar"], ["sem", "Esconder"], ["so", "Só elas"]] as const;
+const NOTES = [["todas", "Tanto faz"], ["0", "Com alguma nota"], ["0.25", "Em 25% dos itens"], ["0.5", "Em 50% dos itens"], ["0.75", "Em 75% dos itens"]] as const;
+const PLAYERS = [["0", "Qualquer número"], ["5", "5 ou mais"], ["25", "25 ou mais"], ["50", "50 ou mais"], ["250", "250 ou mais"]] as const;
+const COLUMNS = [["geral", "Visão geral"], ["luta", "Luta"], ["farm", "Farm"]] as const;
+type Columns = (typeof COLUMNS)[number][0];
 const TAGS: [number, string][] = [
   [1052421347, "Para iniciantes"], [1150155374, "Para intermediários"], [3797987367, "Para avançados"], [47026193, "Arma"],
   [36498494, "Espírito"], [4213205702, "Vitalidade"], [2592289373, "Dano"], [2579669585, "Tiro na cabeça"], [3401565923, "Corpo a corpo"],
@@ -48,7 +54,8 @@ export function Builds({ steamId }: { steamId: string }) {
   const hero = heroes.find((h) => slugify(h.name) === asked)
     ?? (player.isPending ? undefined : heroes.find((h) => h.heroId === favorite) ?? heroes[0]);
   const mode = MODES.find(([id]) => id === params.get("modo"))?.[0] ?? "todas";
-  const list = useBuildList(hero?.heroId ?? null, mode);
+  const duration = DURATIONS.find(([id]) => id === params.get("duracao"))?.[0] ?? "todas";
+  const list = useBuildList(hero?.heroId ?? null, mode, duration);
 
   return (
     <div className="space-y-4">
@@ -67,21 +74,26 @@ export function Builds({ steamId }: { steamId: string }) {
         )}
         <Choice label="Modo" value={mode} options={MODES} onChange={(v) => setParams({ modo: v === "todas" ? null : v })} />
         <MetaFilterBar />
+        <Choice label="Duração" value={duration} options={DURATIONS} onChange={(v) => setParams({ duracao: v === "todas" ? null : v })} />
       </div>
       {!hero || list.isPending ? <Message>Buscando as builds…</Message> : !list.data?.available ? (
         <Message>{list.data?.error ?? "Não consegui buscar as builds agora."}</Message>
-      ) : <HeroBuilds key={hero.heroId} heroId={hero.heroId} data={list.data} mode={mode} asked={Number(params.get("build")) || null} />}
+      ) : <HeroBuilds key={hero.heroId} heroId={hero.heroId} data={list.data} mode={mode} duration={duration} asked={Number(params.get("build")) || null} />}
     </div>
   );
 }
 
-function HeroBuilds({ heroId, data, mode, asked }: { heroId: number; data: BuildListResponse; mode: string; asked: number | null }) {
+function HeroBuilds({ heroId, data, mode, duration, asked }: { heroId: number; data: BuildListResponse; mode: string; duration: string; asked: number | null }) {
   const [text, setText] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tag, setTag] = useState("0");
   const [language, setLanguage] = useState("todos");
   const [minimum, setMinimum] = useState<(typeof MINIMUMS)[number][0]>("0");
   const [updated, setUpdated] = useState<(typeof UPDATED)[number][0]>("0");
+  const [generated, setGenerated] = useState<(typeof GENERATED)[number][0]>("todas");
+  const [notes, setNotes] = useState<(typeof NOTES)[number][0]>("todas");
+  const [players, setPlayers] = useState<(typeof PLAYERS)[number][0]>("0");
+  const [columns, setColumns] = useState<Columns>("geral");
   const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "partidas", up: false });
   const [now] = useState(() => Date.now() / 1000);
   const panel = useRef<HTMLDivElement>(null);
@@ -91,8 +103,9 @@ function HeroBuilds({ heroId, data, mode, asked }: { heroId: number; data: Build
     () => pickBuilds(data.builds, {
       text, tag: Number(tag) || null, language: language === "todos" ? null : Number(language), minMatches: Number(minimum),
       updatedSince: updated === "0" ? 0 : now - Number(updated) * 86400,
+      minPlayers: Number(players), generated, minNoted: notes === "todas" ? null : Number(notes),
     }, sort.key, sort.up),
-    [data.builds, text, tag, language, minimum, updated, sort, now],
+    [data.builds, text, tag, language, minimum, updated, players, generated, notes, sort, now],
   );
   const languages = useMemo(
     () => [...new Set(data.builds.map((b) => b.language).filter((l): l is number => l !== null))]
@@ -102,7 +115,13 @@ function HeroBuilds({ heroId, data, mode, asked }: { heroId: number; data: Build
   const tags = TAGS.filter(([id]) => data.builds.some((b) => b.tags.includes(id))).map(([id, name]) => [String(id), name] as const);
   const openId = asked ?? rows[0]?.buildId ?? data.builds[0]?.buildId ?? 0;
   const open = data.builds.find((b) => b.buildId === openId);
-  const stats = useBuildStats(heroId, openId, mode);
+  const stats = useBuildStats(heroId, openId, mode, duration);
+
+  function changeColumns(next: Columns) {
+    setColumns(next);
+    // Não deixa a tabela ordenada por uma coluna que sumiu.
+    if (sort.key !== "partidas" && sort.key !== "vitorias") setSort({ key: "partidas", up: false });
+  }
 
   function select(id: number) {
     setParams({ build: String(id) });
@@ -118,21 +137,27 @@ function HeroBuilds({ heroId, data, mode, asked }: { heroId: number; data: Build
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Nome, autor ou ID" className="field w-44 rounded-xl px-3 py-1.5 text-sm font-semibold text-[var(--text)]" />
         </label>
         <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)} className="link min-h-9 text-sm sm:hidden">{filtersOpen ? "Menos filtros" : "Mais filtros"}</button>
-        <div className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-center gap-x-4 gap-y-2 sm:flex`}>
+        <div className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-center gap-x-4 gap-y-2 sm:contents`}>
         <Choice label="Etiqueta" value={tag} options={[["0", "Todas"], ...tags]} onChange={setTag} />
         <Choice label="Idioma" value={language} options={[["todos", "Todos"], ...languages]} onChange={setLanguage} />
         <Choice label="Atualizada" value={updated} options={UPDATED} onChange={setUpdated} />
         <Choice label="Partidas" value={minimum} options={MINIMUMS} onChange={setMinimum} />
+        <Choice label="Jogadores" value={players} options={PLAYERS} onChange={setPlayers} />
+        <Choice label="Notas do autor" value={notes} options={NOTES} onChange={setNotes} />
+        <Choice label="Feitas por IA" value={generated} options={GENERATED} onChange={setGenerated} />
         </div>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_32rem]">
         <section aria-label="Lista de builds" className="min-w-0">
-          <p className="mb-2 text-sm text-[var(--dim)]">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-sm text-[var(--dim)]">
             <strong className="text-[var(--text)]">{count(data.totalBuilds)}</strong> builds · média de vitórias <strong className="text-[var(--text)]">{rate(average)}</strong>
             {data.totalBuilds > data.builds.length && ` · na lista, as ${data.builds.length} mais jogadas`}
           </p>
+          <Choice label="Colunas" value={columns} options={COLUMNS} onChange={changeColumns} />
+          </div>
           {rows.length === 0 ? <Message>Nenhuma build com esses filtros.</Message> : (
-            <BuildTable rows={rows} average={average} openId={openId} sort={sort} onSort={(key) => setSort((s) => ({ key, up: s.key === key && !s.up }))} onOpen={select} />
+            <BuildTable rows={rows} average={average} openId={openId} columns={columns} sort={sort} onSort={(key) => setSort((s) => ({ key, up: s.key === key && !s.up }))} onOpen={select} />
           )}
         </section>
         <div ref={panel} className="min-w-0 scroll-mt-4">
@@ -153,8 +178,14 @@ function HeroBuilds({ heroId, data, mode, asked }: { heroId: number; data: Build
   );
 }
 
-function BuildTable({ rows, average, openId, sort, onSort, onOpen }: {
-  rows: BuildRow[]; average: number; openId: number; sort: { key: SortKey; up: boolean }; onSort: (key: SortKey) => void; onOpen: (id: number) => void;
+/** Colunas trocadas pela opção "Colunas". */
+const TABLE_STYLES: Record<Exclude<Columns, "geral">, [keyof BuildStyle, string, (v: number) => string][]> = {
+  luta: [["kda", "KDA", formatKda], ["kills", "Abates", decimal], ["damagePerMin", "Dano/min", count], ["accuracy", "Precisão", rate], ["headshots", "Na cabeça", rate]],
+  farm: [["soulsPerMin", "Almas/min", count], ["lastHits", "Last hits", count], ["objectiveDamage", "Objetivos", count], ["level", "Nível", decimal], ["durationS", "Duração", (v) => formatBuyTime(v) ?? "—"]],
+};
+
+function BuildTable({ rows, average, openId, columns, sort, onSort, onOpen }: {
+  rows: BuildRow[]; average: number; openId: number; columns: Columns; sort: { key: SortKey; up: boolean }; onSort: (key: SortKey) => void; onOpen: (id: number) => void;
 }) {
   const head = (key: SortKey, label: string, hide = "") => (
     <th aria-sort={sort.key === key ? (sort.up ? "ascending" : "descending") : undefined} className={`${hide} bg-[var(--surface)] px-2 text-right font-semibold`}>
@@ -163,19 +194,22 @@ function BuildTable({ rows, average, openId, sort, onSort, onOpen }: {
       </button>
     </th>
   );
+  const general = columns === "geral";
+  const extra = columns === "geral" ? [] : TABLE_STYLES[columns];
   return (
     <div tabIndex={0} role="group" aria-label="Tabela de builds, com rolagem" className="relative max-h-[26rem] overflow-auto border border-[var(--border)] xl:max-h-[46rem]">
-      <table className="w-full text-sm">
+      <table className={`w-full text-sm ${general ? "" : "min-w-[40rem]"}`}>
         <thead className="sticky top-0 z-10 text-xs text-[var(--dim)]">
           <tr>
             <th className="hidden bg-[var(--surface)] px-2 text-right font-semibold sm:table-cell">#</th>
-            <th className="bg-[var(--surface)] px-2 text-left font-semibold">Build</th>
+            <th className={`bg-[var(--surface)] px-2 text-left font-semibold ${general ? "" : "sticky left-0 z-10"}`}>Build</th>
             {head("partidas", "Partidas")}
-            {head("jogadores", "Jogadores", "hidden md:table-cell")}
+            {general && head("jogadores", "Jogadores", "hidden md:table-cell xl:hidden 3xl:table-cell")}
             {head("vitorias", "Vitórias")}
-            <th className="hidden bg-[var(--surface)] px-2 text-right font-semibold sm:table-cell">Contra a média</th>
-            {head("escolha", "Escolha em 7 dias", "hidden 3xl:table-cell")}
-            {head("atualizada", "Atualizada", "hidden lg:table-cell")}
+            {general && <th className="hidden bg-[var(--surface)] px-2 text-right font-semibold sm:table-cell">Contra a média</th>}
+            {general && head("escolha", "Escolha em 7 dias", "hidden 3xl:table-cell")}
+            {general && head("atualizada", "Atualizada", "hidden lg:table-cell xl:hidden 3xl:table-cell")}
+            {extra.map(([key, label]) => <Fragment key={key}>{head(key, label)}</Fragment>)}
           </tr>
         </thead>
         <tbody>
@@ -187,23 +221,29 @@ function BuildTable({ rows, average, openId, sort, onSort, onOpen }: {
               <tr
                 key={b.buildId}
                 onClick={() => onOpen(b.buildId)}
-                className={`cursor-pointer border-t border-[var(--border)] text-right text-[var(--text)] ${b.buildId === openId ? "bg-[var(--surface-2)] shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-[var(--lit)]"}`}
+                className={`group cursor-pointer border-t border-[var(--border)] text-right text-[var(--text)] ${b.buildId === openId ? "bg-[var(--surface-2)] shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-[var(--lit)]"}`}
               >
                 <td className="hidden px-2 text-[var(--dim)] sm:table-cell">{i + 1}</td>
-                <th scope="row" className="w-full max-w-0 px-2 py-1.5 text-left font-bold">
-                  <button type="button" aria-pressed={b.buildId === openId} title={b.name} className="block w-full truncate text-left">{b.name}</button>
+                <th scope="row" className={`w-full max-w-0 px-2 py-1.5 text-left font-bold ${general ? "" : `sticky left-0 ${b.buildId === openId ? "bg-[var(--surface-2)]" : "bg-[var(--bg)] group-hover:bg-[var(--lit)]"}`}`}>
+                  <span className="flex items-center gap-2">
+                    <button type="button" aria-pressed={b.buildId === openId} title={b.name} className="block min-w-0 truncate text-left">{b.name}</button>
+                    {b.generated && <span title="Montada por um site ou ferramenta a partir de estatísticas" className="shrink-0 rounded-lg border border-[var(--sapphire)] px-1 text-[11px] leading-4 text-[var(--sapphire)]">IA</span>}
+                  </span>
                   <span className="block truncate text-xs font-normal text-[var(--dim)]">
                     {b.author ?? "Autor desconhecido"}{b.language !== null && b.language !== 0 && ` · ${LANGUAGES[b.language] ?? "Outro idioma"}`}
                   </span>
                 </th>
                 <td className="px-2">{count(b.matches)}</td>
-                <td className="hidden px-2 text-[var(--dim)] md:table-cell">{count(b.players)}</td>
+                {general && <td className="hidden px-2 text-[var(--dim)] md:table-cell xl:hidden 3xl:table-cell">{count(b.players)}</td>}
                 <td className="whitespace-nowrap px-2 font-bold"><span className="mr-2 hidden sm:inline"><Sparkline values={b.weeks} /></span>{rate(win)}</td>
+                {general && <>
                 <td className={`hidden whitespace-nowrap px-2 sm:table-cell ${mark.color}`} title={`${mark.text}: entre ${pp(win - m - average)} e ${pp(win + m - average)}`}>
                   <span aria-hidden="true">{mark.sign} </span>{pp(win - average)}<span className="sr-only">, {mark.text}</span>
                 </td>
                 <td className="hidden whitespace-nowrap px-2 text-[var(--dim)] 3xl:table-cell">{b.pickShift === null ? "—" : pp(b.pickShift)}</td>
-                <td className="hidden px-2 text-[var(--dim)] lg:table-cell">{b.updatedAt === null ? "—" : fullDate(b.updatedAt)}</td>
+                <td className="hidden px-2 text-[var(--dim)] lg:table-cell xl:hidden 3xl:table-cell">{b.updatedAt === null ? "—" : fullDate(b.updatedAt)}</td>
+                </>}
+                {extra.map(([key, , format]) => <td key={key} className="px-2">{format(b.style[key])}</td>)}
               </tr>
             );
           })}
@@ -384,7 +424,7 @@ function BuildAnalysis({ name, row, stats, average, style }: { name: string; row
           <div>
             <Sub>Por duração da partida</Sub>
             <dl>
-              {stats.durations.map((d) => (
+              {stats.durations.filter((d) => d.matches > 0).map((d) => (
                 <div key={d.fromMin} className="flex items-baseline gap-2 border-t border-[var(--border)] py-1.5 text-sm">
                   <dt className="flex-1 text-[var(--dim)]">{d.fromMin === 0 ? `Menos de ${d.toMin} min` : d.toMin === null ? `Mais de ${d.fromMin} min` : `${d.fromMin} a ${d.toMin} min`}</dt>
                   <dd className="text-xs text-[var(--dim)]">{count(d.matches)} partidas</dd>

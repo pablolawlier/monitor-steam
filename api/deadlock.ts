@@ -15,7 +15,7 @@ import {
   type VercelRequest,
   type VercelResponse,
 } from "../server/http.js";
-import { BUILD_MODES, handleBuildList, handleBuildStats, type BuildMode } from "../server/deadlock/builds.js";
+import { BUILD_DURATIONS, BUILD_MODES, handleBuildList, handleBuildStats, type BuildDuration, type BuildMode } from "../server/deadlock/builds.js";
 import { cachedOp, steamIdToAccountId } from "../server/deadlock/client.js";
 import {
   handleHeroCounters,
@@ -78,6 +78,12 @@ class Params {
     const mode = BUILD_MODES.find((m) => m === (this.text("mode") ?? "todas"));
     if (!mode) throw new ApiError(400, "invalid_param", "Informa um mode válido.");
     return mode;
+  }
+
+  buildDuration(): BuildDuration {
+    const duration = BUILD_DURATIONS.find((d) => d === (this.text("duration") ?? "todas"));
+    if (!duration) throw new ApiError(400, "invalid_param", "Informa um duration válido.");
+    return duration;
   }
 
   window(): Promise<MetaWindow> {
@@ -156,16 +162,19 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
   builds: async (p) => {
     const hero = p.hero();
     const mode = p.buildMode();
+    const duration = p.buildDuration();
     const w = await p.window();
-    return cachedOp(`builds:${hero}:${mode}:${w.key}`, 24 * HOUR, () => handleBuildList(hero, w, mode), isAvailable);
+    return cachedOp(`builds2:${hero}:${mode}:${duration}:${w.key}`, 24 * HOUR, () => handleBuildList(hero, w, mode, duration), isAvailable);
   },
   "build-stats": async (p) => {
     const hero = p.hero();
     const build = p.int("buildId", 1, Number.MAX_SAFE_INTEGER);
     const mode = p.buildMode();
+    const duration = p.buildDuration();
     const w = await p.window();
     return cachedOp(
-      `build-stats:${hero}:${build}:${mode}:${w.key}`, 24 * HOUR, () => handleBuildStats(hero, build, w, mode), isAvailable,
+      `build-stats2:${hero}:${build}:${mode}:${duration}:${w.key}`, 24 * HOUR,
+      () => handleBuildStats(hero, build, w, mode, duration), isAvailable,
     );
   },
   sounds: (p) => {

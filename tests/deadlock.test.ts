@@ -180,7 +180,17 @@ test("builds: averages weigh matches, and the common skill order stops at the ma
   expect(commonPath([node([1], 30)], 100)).toBeNull();
 });
 
-test("builds: rejects an unknown mode before calling the API", async () => {
+test("builds: tells tool-made builds from player-written ones", async () => {
+  const { authorship } = await import("../server/deadlock/builds.js");
+  const info = (name: string, notes: (string | null)[]) => ({ name, details: { mod_categories: [{ mods: notes.map((annotation, i) => ({ ability_id: i + 1, annotation })) }] } });
+  expect(authorship(info("Spirit [tracklock.gg]", [null]))).toEqual({ generated: true, noted: 0 });
+  expect(authorship(info("X", ["57% win rate", "Picked in 80% of games", "61% WR over 300 matches", "good"]))).toEqual({ generated: true, noted: 0.25 });
+  expect(authorship(info("X", ["+20% fire rate, buy vs. tanks", "core", null, null]))).toEqual({ generated: false, noted: 0.5 });
+  expect(authorship({})).toEqual({ generated: false, noted: 0 });
+});
+
+test("builds: rejects an unknown mode or duration before calling the API", async () => {
+  expect((await call({ op: "builds", heroId: "1", duration: "toString" })).status).toBe(400);
   expect((await call({ op: "builds", heroId: "1", mode: "x&hero_ids=2" })).status).toBe(400);
   expect(upstreamCalls).toEqual([]);
 });

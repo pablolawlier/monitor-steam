@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import type { BuildRow } from "../../../shared/deadlock";
-import { keyItems, logTicks, pickBuilds, pp, verdict } from "./buildMath";
+import { keyItems, logTicks, pickBuilds, pp, verdict, type BuildFilter } from "./buildMath";
 
 const build = (buildId: number, extra: Partial<BuildRow> = {}): BuildRow => ({
   buildId, name: `Build ${buildId}`, author: null, language: 0, tags: [], updatedAt: 100, matches: 100, wins: 50, players: 10,
-  weeks: [], pickShift: null, style: {} as BuildRow["style"], ...extra,
+  weeks: [], pickShift: null, generated: false, noted: 0, style: {} as BuildRow["style"], ...extra,
 });
-const all = { text: "", tag: null, language: null, minMatches: 0, updatedSince: 0 };
+const all: BuildFilter = { text: "", tag: null, language: null, minMatches: 0, updatedSince: 0, minPlayers: 0, generated: "todas", minNoted: null };
 
 test("poucas partidas não viram conclusão", () => {
   expect(verdict(0.6, 30, 0.5)).toBe("perto");
@@ -25,6 +25,18 @@ test("filtros e ordem", () => {
   expect(ids({ tag: 7 })).toEqual([2]);
   expect(ids({ language: 22 })).toEqual([3]);
   expect(ids({ minMatches: 100, updatedSince: 200 })).toEqual([3]);
+});
+
+test("IA, notas, jogadores e ordem por estatística", () => {
+  const style = (kda: number) => ({ kda }) as BuildRow["style"];
+  const list = [build(1, { generated: true, players: 90, style: style(1) }), build(2, { noted: 0.3, style: style(3) }), build(3, { noted: 0.8, style: style(2) })];
+  const ids = (f: object, sort: Parameters<typeof pickBuilds>[2] = "kda") => pickBuilds(list, { ...all, ...f }, sort, false).map((b) => b.buildId);
+  expect(ids({})).toEqual([2, 3, 1]);
+  expect(ids({ generated: "sem" })).toEqual([2, 3]);
+  expect(ids({ generated: "so" })).toEqual([1]);
+  expect(ids({ minNoted: 0 })).toEqual([2, 3]);
+  expect(ids({ minNoted: 0.5 })).toEqual([3]);
+  expect(ids({ minPlayers: 50 })).toEqual([1]);
 });
 
 test("itens decisivos precisam de gente dos dois lados", () => {

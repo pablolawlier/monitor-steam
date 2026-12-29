@@ -236,6 +236,10 @@ export interface BuildRow {
   /** Código de idioma da Steam (22 = português do Brasil). */
   language: number | null;
   tags: number[];
+  /** Feita por um site ou ferramenta, e não escrita por um jogador. */
+  generated: boolean;
+  /** Fração dos itens com nota escrita pelo autor (as automáticas não contam). */
+  noted: number;
   /** Unix seconds. */
   updatedAt: number | null;
   matches: number;

@@ -83,13 +83,13 @@ export function useHeroVsItems(heroId: number, enemyHeroId: number | null) {
     enemyHeroId !== null,
   );
 }
-export function useBuildList(heroId: number | null, mode: string) {
+export function useBuildList(heroId: number | null, mode: string, duration: string) {
   const filter = useMetaFilter();
-  return useDl(["builds", heroId, mode, filter], () => getDeadlock<BuildListResponse>("builds", { heroId: heroId ?? 0, mode, ...filter }), 360, heroId !== null);
+  return useDl(["builds", heroId, mode, duration, filter], () => getDeadlock<BuildListResponse>("builds", { heroId: heroId ?? 0, mode, duration, ...filter }), 360, heroId !== null);
 }
-export function useBuildStats(heroId: number, buildId: number, mode: string) {
+export function useBuildStats(heroId: number, buildId: number, mode: string, duration: string) {
   const filter = useMetaFilter();
-  return useDl(["build-stats", heroId, buildId, mode, filter], () => getDeadlock<BuildStatsResponse>("build-stats", { heroId, buildId, mode, ...filter }), 360);
+  return useDl(["build-stats", heroId, buildId, mode, duration, filter], () => getDeadlock<BuildStatsResponse>("build-stats", { heroId, buildId, mode, duration, ...filter }), 360);
 }
 export const useBuildDetail = (heroId: number, buildId: number | null) =>
   useDl(["build", heroId, buildId], () => getBuildDetail({ heroId, buildId: buildId ?? 0 }), 720, buildId !== null);
