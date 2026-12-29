@@ -1,7 +1,8 @@
 // Monitor Steam — coleta diária (GET /api/cron, chamada pela Vercel).
 //
 // Grava o que nenhuma API devolve depois: pico de jogadores do Deadlock e,
-// se houver STEAM_API_KEY, as horas de cada perfil. Também envia os avisos.
+// as horas de cada perfil (com STEAM_API_KEY ou a chave guardada na própria
+// conta). Também envia os avisos.
 // Pode rodar duas vezes no mesmo dia: cada dia é uma entrada só.
 
 import { timingSafeEqual } from "node:crypto";
@@ -14,6 +15,7 @@ import { fetchConcurrent } from "../server/deadlock/world.js";
 import { recordHours, recordPeak } from "../server/history.js";
 import { mapLimit, timeoutSignal, type VercelRequest, type VercelResponse } from "../server/http.js";
 import { kvMGet, kvSMembers } from "../server/kv.js";
+import { loadAccountSteamKey, loadStoredSteamKey } from "../server/steamKeys.js";
 
 function authorized(req: VercelRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -44,11 +46,23 @@ async function approvedAccounts(): Promise<Account[]> {
 }
 
 async function collectHours(accounts: Account[]): Promise<number> {
-  const key = process.env.STEAM_API_KEY?.trim();
-  if (!key) return 0;
-  const steamIds = [...new Set(accounts.flatMap((a) => a.profiles.profiles.map((p) => p.steamId)))];
-  const saved = await mapLimit(steamIds.slice(0, 200), 4, async (steamId) => {
+  const envKey = process.env.STEAM_API_KEY?.trim();
+  // Cada perfil só usa chaves das contas que o têm na lista.
+  const owners = new Map<string, string[]>();
+  for (const a of accounts) {
+    for (const p of a.profiles.profiles) owners.set(p.steamId, [...(owners.get(p.steamId) ?? []), a.id]);
+  }
+  const accountKey = async (steamId: string, ids: string[]): Promise<string | null> => {
+    for (const id of ids) {
+      const key = (await loadStoredSteamKey(id, steamId)) ?? (await loadAccountSteamKey(id));
+      if (key) return key;
+    }
+    return null;
+  };
+  const saved = await mapLimit([...owners].slice(0, 200), 4, async ([steamId, ids]) => {
     try {
+      const key = envKey || (await accountKey(steamId, ids));
+      if (!key) return false;
       const qs = new URLSearchParams({ key, steamid: steamId, include_played_free_games: "1" });
       const res = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${qs}`, {
         signal: timeoutSignal(10000),

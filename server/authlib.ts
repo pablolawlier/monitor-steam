@@ -430,8 +430,11 @@ export async function checkRateLimit(
 export const RATE_LIMITS = {
   /** Login por IP: 10 tentativas a cada 15 min. */
   loginByIp: { limit: 10, windowSeconds: 15 * 60 },
-  /** Login por e-mail: 5 tentativas a cada 15 min. */
-  loginByEmail: { limit: 5, windowSeconds: 15 * 60 },
+  /** Login por e-mail + IP: 5 tentativas a cada 15 min. Inclui o IP para
+   *  que errar a senha de alguém não bloqueie o dono da conta. */
+  loginByEmailIp: { limit: 5, windowSeconds: 15 * 60 },
+  /** Teto por e-mail somando todos os IPs, contra ataque distribuído. */
+  loginByEmail: { limit: 100, windowSeconds: 15 * 60 },
   /** Cadastro por IP: 5 cadastros por hora. */
   registerByIp: { limit: 5, windowSeconds: 60 * 60 },
 } as const;

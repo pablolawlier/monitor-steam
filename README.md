@@ -33,7 +33,8 @@ contas, cache e histórico.
 | --- | --- |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Redis. Criadas pela integração Upstash; sem elas ninguém entra |
 | `CRON_SECRET` | coleta diária e avisos do Discord |
-| `STEAM_API_KEY` | opcional. Sem ela, cada pessoa cola a própria chave, que fica só no navegador dela, e as horas só são registradas quando o app é aberto |
+| `STEAM_API_KEY` | opcional. Sem ela, cada pessoa cola a própria chave, que fica no navegador e, com o segredo abaixo, também na conta. Perfil sem nenhuma chave no servidor só tem as horas registradas quando o app é aberto |
+| `STEAM_KEY_ENCRYPTION_SECRET` | opcional. Segredo aleatório que criptografa as chaves da Steam guardadas nas contas |
 
 ## Comandos
 

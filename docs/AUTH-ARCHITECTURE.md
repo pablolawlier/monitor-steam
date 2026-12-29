@@ -147,7 +147,8 @@ criada depois também, mas aí só protege cadastros futuros.
 | `msauth:reset:<sha256(token)>` | string (TTL 1 h) | `<id>` — link de nova senha, uso único |
 | `msauth:alerts:<userId>` | string (JSON) | webhook do Discord e avisos ligados |
 | `msauth:rl:login:ip:<ip>` | contador (TTL 15 min) | tentativas de login por IP |
-| `msauth:rl:login:email:<sha256(email)>` | contador (TTL 15 min) | tentativas de login por e-mail |
+| `msauth:rl:login:email-ip:<email>:<ip>` | contador (TTL 15 min) | tentativas de login por e-mail naquele IP |
+| `msauth:rl:login:email:<email>` | contador (TTL 15 min) | tentativas de login por e-mail, todos os IPs |
 | `msauth:rl:register:ip:<ip>` | contador (TTL 1 h) | cadastros por IP |
 
 `AuthUser` (em `server/authlib.ts` — o cliente só recebe `PublicUser`,
@@ -234,7 +235,7 @@ interface AuthUser {
   depois (aprovar é idempotente: aprovar quem já está aprovado
   devolve a conta sem erro).
 - **Não rebaixar o último admin:** `set-role` para `user` no único
-  admin responde `400 last_admin`.
+  admin aprovado responde `400 last_admin`.
 - Não há "excluir conta" na v1 (rejeitar basta; exclusão é
   destrutiva e irreversível — fica para depois, se ele pedir).
 - Senha esquecida (desde 24/12/2026): o admin gera um link de uso único, ver
@@ -242,12 +243,14 @@ interface AuthUser {
 
 ### 3.5 Rate limiting (em `server/authlib.ts`, `checkRateLimit()`)
 
-- Login por IP: **10 tentativas / 15 min**; login por e-mail: **5 /
-  15 min** (trava força bruta contra uma conta sem travar a conta
-  dos outros); cadastro por IP: **5 / hora**.
+- Login por IP: **10 tentativas / 15 min**; login por e-mail naquele
+  IP: **5 / 15 min**, zerado quando a pessoa entra (errar a senha de
+  alguém não bloqueia o dono da conta em outro IP); login por e-mail
+  somando todos os IPs: **100 / 15 min** (contra ataque distribuído);
+  cadastro por IP: **5 / hora**.
 - Implementação: `INCR` atômico + `EXPIRE` na primeira batida da
   janela. Estourado → `429 too_many_attempts` (mensagem genérica, sem
-  dizer qual dos dois limites estourou).
+  dizer qual dos limites estourou).
 - O IP vem de `x-forwarded-for` (primeiro da lista) com fallback para
   o IP da conexão — a Vercel sempre preenche o header.
 
@@ -431,11 +434,11 @@ Request: `{ "op": "delete-steam-key", "steamId": "…" }`
   invalid_api_key`; Steam sem responder → `502 steam_unavailable`.
 - **Resolução (`api/steam.ts`):** apiKey explícita no corpo → chave
   guardada da conta da sessão para aquele `steamId` → env
-  `STEAM_API_KEY`. A busca é sempre restrita à conta logada: a chave
-  guardada de um usuário nunca é usada para buscar dados de outro
-  usuário (na comparação, cada coluna continua usando a chave de quem
-  está vendo). Exceção: o `resolve` de nome vanity não tem `steamId`
-  ainda — valem só corpo e env.
+  `STEAM_API_KEY` → qualquer outra chave guardada da mesma conta (a do
+  perfil ativo primeiro), para amigos na comparação e para o `resolve`
+  de nome vanity, que ainda não tem `steamId`. A busca é sempre restrita
+  à conta logada: uma conta nunca usa a chave guardada de outra (na
+  comparação, cada coluna usa a chave de quem está vendo).
 - **Perda do segredo:** se `STEAM_KEY_ENCRYPTION_SECRET` for apagado
   ou trocado, as chaves guardadas viram lixo indecifrável (o load
   devolve null) e cada usuário cola a chave de novo, uma vez. O
@@ -483,8 +486,8 @@ Request: `{ "op": "set-role", "userId": "…", "role": "admin" }`
 (`role` só aceita `"admin"` ou `"user"`, senão `400 invalid_role`).
 
 - Usuário inexistente → `404 user_not_found`.
-- Rebaixar o **único** admin para `user` → `400 last_admin`
-  (contar quantos `role=admin` existem antes; com poucos usuários,
+- Rebaixar o **único** admin aprovado para `user` → `400 last_admin`
+  (admin rejeitado ou pendente não conta; com poucos usuários,
   ler todos via `list-users` interno é barato).
 - `200 { "user": { "…PublicUser…" } }`.
 

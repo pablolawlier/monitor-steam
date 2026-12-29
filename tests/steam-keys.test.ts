@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import authHandler from "../api/auth.js";
+import cronHandler from "../api/cron.js";
 import steamHandler from "../api/steam.js";
 import { createSession, hashPassword, profilesKey, userKey, USERS_SET } from "../server/authlib.js";
 import {
@@ -237,4 +238,40 @@ test("dashboard: sem chave explícita usa a guardada; explícita vence; sem nenh
   const explicitBad = await steam("dashboard", { steamId: STEAM_ID, apiKey: BAD_KEY });
   expect(explicitBad.status).toBe(401);
   expect(explicitBad.body.error.code).toBe("invalid_api_key");
+});
+
+test("amigo e nome vanity usam a chave guardada da própria conta, nunca a de outra", async () => {
+  const FRIEND = "76561198000000001";
+  const keys: (string | null)[] = [];
+  const inner = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.includes("api.steampowered.com")) return inner(input, init);
+    keys.push(new URL(url).searchParams.get("key"));
+    return new Response(JSON.stringify({ response: { success: 1, steamid: FRIEND, players: [] } }));
+  });
+  // Outra conta tem chave; esta ainda não.
+  redis.set(profilesKey("outra"), JSON.stringify({ profiles: [{ id: "o", name: "O", steamId: FRIEND }], activeId: "o", updatedAt: "" }));
+  redis.set(steamKeyRedisKey("outra", FRIEND), encryptSteamKey(VALID_KEY, SECRET));
+  expect((await steam("dashboard", { steamId: FRIEND })).body.error.code).toBe("missing_api_key");
+  expect((await steam("resolve", { input: "gabe" })).body.error.code).toBe("missing_api_key");
+  expect(keys).toEqual([]);
+
+  const own = "b".repeat(32);
+  redis.set(steamKeyRedisKey("mem", STEAM_ID), encryptSteamKey(own, SECRET));
+  expect((await steam("resolve", { input: "gabe" })).body).toEqual({ steamId: FRIEND });
+  // Passou da resolução da chave: a Steam falsa é que não conhece o perfil.
+  expect((await steam("dashboard", { steamId: FRIEND })).body.error.code).toBe("profile_not_found");
+  expect(new Set(keys)).toEqual(new Set([own]));
+});
+
+test("cron: sem STEAM_API_KEY, grava as horas com a chave guardada na conta", async () => {
+  vi.stubEnv("CRON_SECRET", "s");
+  const cron = () => call(cronHandler as Handler, { method: "GET", headers: { authorization: "Bearer s" } });
+  expect((await cron()).body.profiles).toBe(0);
+  redis.set(steamKeyRedisKey("mem", STEAM_ID), encryptSteamKey(VALID_KEY, SECRET));
+  expect((await cron()).body.profiles).toBe(1);
+  expect(JSON.parse(redis.get(`hist:hours:${STEAM_ID}`) as string)).toEqual([
+    expect.objectContaining({ totalMinutes: 60, gameCount: 1 }),
+  ]);
 });

@@ -107,6 +107,39 @@ test("reset link: admin only, works once, ends open sessions", async () => {
   expect((await auth("me", {}, await createSession("mem"))).status).toBe(200);
 });
 
+test("set-role: a rejected admin does not count as a remaining admin", async () => {
+  expect((await auth("set-role", { userId: "mem", role: "admin" }, admin)).status).toBe(200);
+  expect((await auth("reject", { userId: "mem" }, admin)).status).toBe(200);
+  expect((await auth("set-role", { userId: "adm", role: "user" }, admin)).body.error.code).toBe("last_admin");
+  // Demoting the rejected one is fine, and so is stepping down with another approved admin.
+  expect((await auth("set-role", { userId: "mem", role: "user" }, admin)).status).toBe(200);
+  await auth("approve", { userId: "mem" }, admin);
+  await auth("set-role", { userId: "mem", role: "admin" }, admin);
+  expect((await auth("set-role", { userId: "adm", role: "user" }, admin)).status).toBe(200);
+});
+
+test("login: wrong guesses block the guesser, not the account owner", async () => {
+  redis.set("msauth:email:mem@example.com", "mem");
+  const login = (password: string, ip: string) =>
+    call(authHandler as Handler, {
+      method: "POST",
+      headers: { "x-forwarded-for": ip },
+      body: { op: "login", email: "mem@example.com", password },
+    });
+  for (let i = 0; i < 5; i++) expect((await login("errada-123", "9.9.9.9")).status).toBe(401);
+  expect((await login("senha-antiga", "9.9.9.9")).status).toBe(429);
+  expect((await login("senha-antiga", "1.1.1.1")).status).toBe(200);
+
+  // Entering clears this device's earlier mistakes.
+  for (let i = 0; i < 4; i++) await login("errada-123", "2.2.2.2");
+  expect((await login("senha-antiga", "2.2.2.2")).status).toBe(200);
+  expect((await login("senha-antiga", "2.2.2.2")).status).toBe(200);
+
+  // Spread over many IPs, the account cap still holds.
+  redis.set("msauth:rl:login:email:mem@example.com", "100");
+  expect((await login("senha-antiga", "3.3.3.3")).status).toBe(429);
+});
+
 test("alerts: only Discord URLs, and the URL never comes back", async () => {
   expect(isDiscordWebhook("https://discord.com.evil.test/api/webhooks/1/a")).toBe(false);
   expect(isDiscordWebhook("http://169.254.169.254/")).toBe(false);

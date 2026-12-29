@@ -23,12 +23,14 @@
 //   `msauth:steamkey:<accountId>:<steamId>`
 //
 // Resolução (ver api/steam.ts): apiKey explícita no corpo → chave
-// guardada da conta da sessão para aquele steamId → STEAM_API_KEY.
-// A busca é sempre restrita à conta logada: a chave guardada de um
-// usuário NUNCA é usada para buscar dados de outro usuário.
+// guardada da conta da sessão para aquele steamId → STEAM_API_KEY →
+// qualquer outra chave guardada da mesma conta (amigos, nome vanity).
+// A busca é sempre restrita à conta logada: uma conta NUNCA usa a chave
+// guardada de outra.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { kvDel, kvGet, kvSet } from "./kv.js";
+import { profilesKey, type SyncedProfiles } from "./authlib.js";
+import { kvDel, kvGet, kvMGet, kvSet } from "./kv.js";
 import { timeoutSignal } from "./http.js";
 
 /** Uma chave da Steam tem 32 caracteres hexadecimais. */
@@ -103,7 +105,7 @@ export function decryptSteamKey(stored: string, secret: string): string | null {
 
 /**
  * Ordem de resolução da chave (função pura, testável):
- * explícita no corpo → guardada da conta → env do servidor.
+ * explícita no corpo → guardada para o perfil → env do servidor.
  */
 export function pickSteamApiKey(
   explicit: string | null,
@@ -158,6 +160,32 @@ export async function loadStoredSteamKey(
   }
   if (!stored) return null;
   return decryptSteamKey(stored, secret);
+}
+
+/**
+ * Qualquer chave guardada da conta, a do perfil ativo primeiro: serve
+ * para o que não tem chave própria (amigo da Steam, nome vanity). Null
+ * quando a conta não tem nenhuma (nunca lança).
+ */
+export async function loadAccountSteamKey(accountId: string): Promise<string | null> {
+  const secret = steamKeySecret();
+  if (!secret) return null;
+  try {
+    const raw = await kvGet(profilesKey(accountId));
+    if (!raw) return null;
+    const { profiles, activeId } = JSON.parse(raw) as SyncedProfiles;
+    const ordered = [...profiles].sort(
+      (a, b) => Number(b.id === activeId) - Number(a.id === activeId),
+    );
+    const stored = await kvMGet(...ordered.map((p) => steamKeyRedisKey(accountId, p.steamId)));
+    for (const value of stored) {
+      const key = value ? decryptSteamKey(value, secret) : null;
+      if (key) return key;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /** Só presença (sem descriptografar): para o `hasStoredKey` do `me`. */

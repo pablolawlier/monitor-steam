@@ -276,14 +276,26 @@ async function handleLogin(
     RATE_LIMITS.loginByIp.limit,
     RATE_LIMITS.loginByIp.windowSeconds,
   );
+  const tooMany = {
+    status: 429,
+    json: errBody("too_many_attempts", "Muitas tentativas — tenta de novo em alguns minutos."),
+  };
+  if (!rlIp.allowed) return tooMany;
+  const emailId = email === "" ? "invalid" : email;
+  const emailIpKey = rateLimitKey("login:email-ip", `${emailId}:${ip}`);
+  const rlEmailIp = await checkRateLimit(
+    emailIpKey,
+    RATE_LIMITS.loginByEmailIp.limit,
+    RATE_LIMITS.loginByEmailIp.windowSeconds,
+  );
+  if (!rlEmailIp.allowed) return tooMany;
+  // Por último: um IP já bloqueado não gasta o teto da conta.
   const rlEmail = await checkRateLimit(
-    rateLimitKey("login:email", email === "" ? "invalid" : email),
+    rateLimitKey("login:email", emailId),
     RATE_LIMITS.loginByEmail.limit,
     RATE_LIMITS.loginByEmail.windowSeconds,
   );
-  if (!rlIp.allowed || !rlEmail.allowed) {
-    return { status: 429, json: errBody("too_many_attempts", "Muitas tentativas — tenta de novo em alguns minutos.") };
-  }
+  if (!rlEmail.allowed) return tooMany;
 
   if (!emailRaw || !password) return badCredentials;
   const id = await kvGet(emailKey(email));
@@ -305,6 +317,8 @@ async function handleLogin(
     };
   }
 
+  // Entrou: os erros anteriores deste aparelho não contam mais.
+  await kvDel(emailIpKey).catch(() => 0);
   user.lastLoginAt = new Date().toISOString();
   await saveUser(user);
   const token = await createSession(user.id);
@@ -555,8 +569,11 @@ async function handleSetRole(
   }
   if (role === "user" && target.role === "admin") {
     const users = await loadAllUsers();
-    const adminCount = users.filter((u) => u.role === "admin").length;
-    if (adminCount <= 1) {
+    // Só conta quem consegue entrar: admin rejeitado ou pendente não administra.
+    const otherAdmin = users.some(
+      (u) => u.id !== target.id && u.role === "admin" && u.status === "approved",
+    );
+    if (!otherAdmin) {
       return { status: 400, json: errBody("last_admin", "Não dá para rebaixar o único administrador.") };
     }
   }

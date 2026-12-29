@@ -31,19 +31,18 @@ Ordem, em todos os endpoints que usam a Steam Web API:
 1. `apiKey` no corpo da requisição (quando informada e não vazia);
 2. chave guardada da conta da sessão para aquele `steamId`
    (`msauth:steamkey:<accountId>:<steamId>`, AES-256-GCM — ver
-   `server/steamKeys.ts`; só vale para os próprios perfis da conta
-   logada, nunca para buscar dados de outro usuário);
+   `server/steamKeys.ts`);
 3. `process.env.STEAM_API_KEY` (variável de ambiente do projeto Vercel);
-4. se nenhuma existir → erro `400 missing_api_key`.
+4. qualquer outra chave guardada da mesma conta, a do perfil ativo
+   primeiro (amigos na comparação, nome vanity) — nunca a de outra conta;
+5. se nenhuma existir → erro `400 missing_api_key`.
 
 A chave do usuário digitada no app continua valendo por chamada: o cliente
 a guarda no `localStorage` dele (como o app original guardava no banco do
 espaço) e a envia em cada chamada. Além disso, quando o usuário cola a
 chave no app ela também é guardada na conta (`save-steam-key`, seção
 `POST /api/auth`) — criptografada no servidor — e passa a valer em
-qualquer aparelho depois do login, sem precisar colar de novo. O
-`resolve` de nome vanity (`/id/…`) é a exceção: sem `steamId` ainda,
-a chave guardada não pode ser resolvida — valem só a do corpo e a env.
+qualquer aparelho depois do login, sem precisar colar de novo.
 
 ## Envelope de erro (todos os endpoints)
 
@@ -229,7 +228,8 @@ envia `Access-Control-Allow-Origin: *`, e `card.ts`/`matchCard.ts` já usam
 
 Um registro por dia (`America/Sao_Paulo`), guardado no Redis em
 `hist:hours:<steamId>` (até 730 dias). `daily` é um alias de `snapshots`.
-É gravado a cada `dashboard` e, se houver `STEAM_API_KEY`, também pelo cron.
+É gravado a cada `dashboard` e também pelo cron, se houver `STEAM_API_KEY`
+ou uma chave guardada em uma conta que tenha o perfil.
 
 O cliente junta esses dias com os que já tinha em
 `localStorage["monitor-steam:daily-snapshots:<steamId>"]`
@@ -453,8 +453,7 @@ Regras:
   de chave.**
 - `/id/<vanity>` ou nome vanity puro (sem `/` nem `.`, `@` inicial
   opcional) → chama `ISteamUser/ResolveVanityURL/v1`. **Precisa de chave**
-  (body `apiKey` ou env `STEAM_API_KEY` — a chave guardada não vale aqui,
-  porque sem `steamId` ainda não dá para saber qual chave guardada usar);
+  (body `apiKey`, env `STEAM_API_KEY` ou qualquer chave guardada da conta);
   sem ela, erro `400 missing_api_key` pedindo SteamID64 ou chave.
 - Vanity inexistente → `404 vanity_not_found`.
 
@@ -880,7 +879,7 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `op` | Acesso | Request | Response |
 | --- | --- | --- | --- |
 | `register` | público (rate limit 5/h por IP) | `{ name, email, password, steamId? }` | `201 { user }` — a primeira conta vira `admin` aprovada; as demais nascem `pending`. **Cadastro NÃO loga sozinho.** E-mail duplicado → `409 email_taken`; validação → `400 invalid_name` / `invalid_email` / `invalid_password` / `invalid_steamid` |
-| `login` | público (rate limit 10/15min por IP, 5/15min por e-mail) | `{ email, password }` | `200 { user }` + `Set-Cookie: ms_session=…`. E-mail inexistente ou senha errada → `401 invalid_credentials` (a mesma nos dois casos); pendente → `403 account_pending`; rejeitada → `403 account_rejected` |
+| `login` | público (rate limit 10/15min por IP, 5/15min por e-mail+IP, 100/15min por e-mail) | `{ email, password }` | `200 { user }` + `Set-Cookie: ms_session=…`. E-mail inexistente ou senha errada → `401 invalid_credentials` (a mesma nos dois casos); pendente → `403 account_pending`; rejeitada → `403 account_rejected` |
 | `logout` | com sessão | `{}` | `200 { ok: true }` + cookie limpo; sem sessão → `401 not_authenticated` (limpa o cookie mesmo assim) |
 | `me` | com sessão aprovada | `{}` | `200 { user, profiles, activeId }` — perfis sincronizados do servidor (vazio/`null` sem sync prévio); cada perfil traz `hasStoredKey: boolean` (true quando a conta tem uma chave guardada para ele — o valor nunca volta) |
 | `sync-profiles` | com sessão aprovada | `{ profiles: [{ id, name, steamId }], activeId }` | `200 { profiles, activeId }` — até 20 perfis, ids únicos, `activeId` um dos ids ou `null`; qualquer `apiKey` no request é descartada; fora das regras → `400 invalid_profiles`; remover um perfil da lista apaga a chave guardada dele |
@@ -888,7 +887,7 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `delete-steam-key` | com sessão aprovada | `{ steamId }` | `200 { ok: true, steamId, hasStoredKey: false }` — remove a chave guardada do perfil (idempotente; a cópia do navegador, se houver, continua) |
 | `list-users` | só admin | `{}` | `200 { users: [{ ...PublicUser, profiles, profilesUpdatedAt }] }` — ordenado por `createdAt` crescente |
 | `approve` / `reject` | só admin | `{ userId }` | `200 { user }` — aprovar é idempotente; rejeitar não apaga (a conta fica `rejected` e pode ser aprovada depois); admin não pode rejeitar a si mesmo → `400 cannot_reject_self`; inexistente → `404 user_not_found` |
-| `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin → `400 last_admin` |
+| `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin aprovado → `400 last_admin` |
 | `create-reset` | só admin | `{ userId }` | `200 { token }` — vale 1 h; o banco guarda só o hash. O link é `/redefinir#<token>` |
 | `reset-password` | público (rate limit 10/15min por IP) | `{ token, password }` | `200 { ok: true }` — uso único; encerra as sessões abertas da conta. Usado ou vencido → `400 invalid_reset` |
 | `alerts-get` / `alerts-save` / `alerts-remove` | com sessão | `{ webhook?, news, rank }` | `200 { configured, news, rank }` — só webhook do Discord; a URL nunca volta |
@@ -926,8 +925,8 @@ Senha esquecida: o admin gera um link de uso único no painel.
 
 Chamada pela Vercel às 22h de Brasília com `Authorization: Bearer
 CRON_SECRET` (sem a variável, responde sempre `401`). Grava o pico de
-jogadores do Deadlock, as horas dos perfis das contas aprovadas (só com
-`STEAM_API_KEY`) e envia os avisos do Discord. Rodar duas vezes no dia não
+jogadores do Deadlock, as horas dos perfis das contas aprovadas (com
+`STEAM_API_KEY` ou a chave guardada na conta) e envia os avisos do Discord. Rodar duas vezes no dia não
 duplica nada.
 
 ## `client/src/api.ts` — o que o agente do cliente precisa saber
@@ -974,7 +973,8 @@ mostrar `error.message` direto (já está em pt-BR). `ApiError.code ===
   runtime no `package.json`**; `typescript` e `@types/node` são só
   `devDependencies` para `npm run typecheck`).
 - Variável de ambiente (opcional, mas recomendada): `STEAM_API_KEY` — a
-  chave do servidor. Sem ela, cada chamada precisa de `apiKey` no corpo.
+  chave do servidor. Sem ela, cada chamada precisa de `apiKey` no corpo ou de uma chave
+  guardada na conta.
 - `CRON_SECRET`: obrigatória para o cron diário. Sem segredo em código.
 
 ## Diferenças para o app original (resumo)

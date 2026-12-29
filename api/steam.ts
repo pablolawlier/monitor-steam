@@ -8,7 +8,8 @@
 // Key resolution (in this order): `apiKey` from the request body, then
 // the account's stored key for that steamId (server/steamKeys.ts —
 // AES-256-GCM in Redis, never in plaintext), then
-// `process.env.STEAM_API_KEY`. The key is NEVER logged and NEVER returned
+// `process.env.STEAM_API_KEY`, then any other key stored on the same account
+// (friends, vanity names). The key is NEVER logged and NEVER returned
 // in any response. The stored key is always scoped to the logged-in
 // account: one user's stored key is never used for another user's data.
 //
@@ -36,7 +37,7 @@ const STORE_API = "https://store.steampowered.com/api/appdetails";
 // O app inteiro fica atrás do login: sem sessão aprovada, nem o
 // dashboard nem o resolve respondem (ver docs/AUTH-ARCHITECTURE.md).
 import { AuthApiError, requireSession, type AuthUser } from "../server/authlib.js";
-import { loadStoredSteamKey, pickSteamApiKey } from "../server/steamKeys.js";
+import { loadAccountSteamKey, loadStoredSteamKey, pickSteamApiKey } from "../server/steamKeys.js";
 
 import {
   ApiError,
@@ -201,9 +202,10 @@ function freshStatus(nowIso: string): RefreshStatus {
 /**
  * Resolução centralizada da chave (ver docs/API-CONTRACT.md):
  * apiKey explícita no corpo → chave guardada da conta da sessão para
- * aquele steamId → STEAM_API_KEY do ambiente. Sem steamId (ex.: o
- * `resolve` de um nome vanity, que ainda não tem steamId), pula o passo
- * da chave guardada. Nunca loga o valor.
+ * aquele steamId → STEAM_API_KEY do ambiente → qualquer outra chave
+ * guardada da mesma conta. O último passo atende quem não tem chave
+ * própria: um amigo na comparação ou o `resolve` de um nome vanity, que
+ * ainda não tem steamId. Nunca loga o valor.
  */
 async function resolveApiKey(
   bodyApiKey: unknown,
@@ -220,7 +222,7 @@ async function resolveApiKey(
   }
   const envKey = process.env.STEAM_API_KEY;
   const env = envKey && envKey.trim() !== "" ? envKey.trim() : null;
-  return pickSteamApiKey(explicit, stored, env);
+  return pickSteamApiKey(explicit, stored, env) ?? (await loadAccountSteamKey(user.id));
 }
 
 function requireApiKey(
@@ -926,8 +928,7 @@ async function handleResolve(body: Record<string, unknown>, user: AuthUser): Pro
     return { steamId: await resolveSteamId(trimmed, "") };
   }
   // Vanity (/id/ name or bare name) needs a key to call ResolveVanityURL.
-  // Sem steamId ainda, a chave guardada não pode ser resolvida aqui:
-  // vale a explícita no corpo ou a env do servidor.
+  // Sem steamId ainda: vale a explícita, a env ou qualquer chave da conta.
   const apiKey = await resolveApiKey(body.apiKey, null, user);
   if (!apiKey) {
     throw new ApiError(
