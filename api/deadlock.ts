@@ -15,6 +15,7 @@ import {
   type VercelRequest,
   type VercelResponse,
 } from "../server/http.js";
+import { BUILD_MODES, handleBuildList, handleBuildStats, type BuildMode } from "../server/deadlock/builds.js";
 import { cachedOp, steamIdToAccountId } from "../server/deadlock/client.js";
 import {
   handleHeroCounters,
@@ -71,6 +72,12 @@ class Params {
     } catch (e) {
       throw new ApiError(400, "invalid_steamid", e instanceof Error ? e.message : "SteamID inválido.");
     }
+  }
+
+  buildMode(): BuildMode {
+    const mode = BUILD_MODES.find((m) => m === (this.text("mode") ?? "todas"));
+    if (!mode) throw new ApiError(400, "invalid_param", "Informa um mode válido.");
+    return mode;
   }
 
   window(): Promise<MetaWindow> {
@@ -144,7 +151,22 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
   "build-detail": (p) => {
     const hero = p.hero();
     const build = p.int("buildId", 1, Number.MAX_SAFE_INTEGER);
-    return cachedOp(`build-detail:${hero}:${build}`, 24 * HOUR, () => handleBuildDetail(hero, build), isAvailable);
+    return cachedOp(`build-detail3:${hero}:${build}`, 24 * HOUR, () => handleBuildDetail(hero, build), isAvailable);
+  },
+  builds: async (p) => {
+    const hero = p.hero();
+    const mode = p.buildMode();
+    const w = await p.window();
+    return cachedOp(`builds:${hero}:${mode}:${w.key}`, 24 * HOUR, () => handleBuildList(hero, w, mode), isAvailable);
+  },
+  "build-stats": async (p) => {
+    const hero = p.hero();
+    const build = p.int("buildId", 1, Number.MAX_SAFE_INTEGER);
+    const mode = p.buildMode();
+    const w = await p.window();
+    return cachedOp(
+      `build-stats:${hero}:${build}:${mode}:${w.key}`, 24 * HOUR, () => handleBuildStats(hero, build, w, mode), isAvailable,
+    );
   },
   sounds: (p) => {
     const heroId = p.hero();

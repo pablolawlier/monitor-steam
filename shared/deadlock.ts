@@ -207,3 +207,82 @@ export interface MapResponse {
   bounties: { guardian: number; walker: number } | null;
   routes: FarmRoute[];
 }
+
+/** Médias por partida de quem usou a build; as "PerMin" são por minuto. */
+export interface BuildStyle {
+  kda: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damagePerMin: number;
+  takenPerMin: number;
+  accuracy: number;
+  headshots: number;
+  soulsPerMin: number;
+  lastHits: number;
+  denies: number;
+  objectiveDamage: number;
+  level: number;
+  durationS: number;
+  healingPerMin: number;
+  mitigatedPerMin: number;
+  maxHealth: number;
+}
+
+export interface BuildRow {
+  buildId: number;
+  name: string;
+  author: string | null;
+  /** Código de idioma da Steam (22 = português do Brasil). */
+  language: number | null;
+  tags: number[];
+  /** Unix seconds. */
+  updatedAt: number | null;
+  matches: number;
+  wins: number;
+  players: number;
+  /** Vitórias por semana, da mais antiga para a atual; null = poucas partidas. */
+  weeks: (number | null)[];
+  /** Fatia das partidas nos últimos 7 dias menos a de antes disso (fração). */
+  pickShift: number | null;
+  style: BuildStyle;
+}
+
+export interface BuildListResponse {
+  available: boolean;
+  error: string | null;
+  /** As mais jogadas primeiro; `total*` soma todas, também as que não couberam. */
+  builds: BuildRow[];
+  totalBuilds: number;
+  totalMatches: number;
+  totalWins: number;
+  average: BuildStyle | null;
+  windowStart: string | null;
+}
+
+export interface BuildItemStat {
+  itemId: number;
+  name: string;
+  iconUrl: string | null;
+  /** Fração das partidas da build em que o item foi comprado. */
+  bought: number;
+  avgBuyTimeS: number | null;
+  winWith: number;
+  /** null quando quase todo mundo comprou. */
+  winWithout: number | null;
+}
+
+export interface BuildStatsResponse {
+  available: boolean;
+  error: string | null;
+  matches: number;
+  winRate: number;
+  items: BuildItemStat[];
+  /** Ordem de habilidades mais seguida, ponto a ponto. */
+  skillOrder: { abilities: { id: number; name: string; iconUrl: string | null }[]; points: number[]; share: number; winRate: number } | null;
+  /** Fração que seguiu os 4 primeiros pontos escritos pelo autor. */
+  firstPoints: { share: number; winRate: number } | null;
+  matchups: { heroId: number; name: string; iconUrl: string | null; matches: number; winRate: number }[];
+  durations: { fromMin: number; toMin: number | null; matches: number; winRate: number }[];
+  players: { accountId: number; name: string; avatarUrl: string | null; matches: number }[];
+}

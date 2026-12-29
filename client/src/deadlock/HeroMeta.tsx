@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { BuildDetailPanel, formatBuyTime, slotLabel } from "../DeadlockViews";
 import { formatPct, type DeadlockStats } from "../format";
-import { count as formatCount } from "./parts";
+import { Link, slugify } from "../router";
+import { count as formatCount, deadlockPath } from "./parts";
 import { useHeroMaxFirst, useHeroMeta } from "./queries";
 
 const points = (value: number): string =>
@@ -65,7 +66,8 @@ export function MetaSection({
                 Builds mais jogadas
               </h5>
               <p className="mb-2 text-xs text-[var(--dim)]">
-                Toca numa build pra ver o ID e os itens dela.
+                Toca numa build pra ver o ID e os itens dela, ou{" "}
+                <Link to={deadlockPath("/deadlock/builds", { heroi: slugify(hero.name) })} className="link">abre a tela de builds</Link>.
               </p>
               <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 3xl:grid-cols-3">
                 {meta.builds.map((build, i) => {

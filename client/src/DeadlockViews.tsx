@@ -52,7 +52,7 @@ function formatCount(value: number): string {
 }
 
 /** Copy text to the clipboard, with a textarea fallback for older browsers. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);

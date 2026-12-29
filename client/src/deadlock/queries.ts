@@ -3,7 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type {
-  BenchmarkResponse, MapResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, SocialResponse, TrendsResponse,
+  BenchmarkResponse, BuildListResponse, BuildStatsResponse, MapResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, SocialResponse, TrendsResponse,
 } from "../../../shared/deadlock";
 import {
   DEFAULT_FILTER, getBuildDetail, getDeadlock, getHeroCounters, getHeroMaxFirst, getHeroMeta, getHeroProfile,
@@ -82,6 +82,14 @@ export function useHeroVsItems(heroId: number, enemyHeroId: number | null) {
     360,
     enemyHeroId !== null,
   );
+}
+export function useBuildList(heroId: number | null, mode: string) {
+  const filter = useMetaFilter();
+  return useDl(["builds", heroId, mode, filter], () => getDeadlock<BuildListResponse>("builds", { heroId: heroId ?? 0, mode, ...filter }), 360, heroId !== null);
+}
+export function useBuildStats(heroId: number, buildId: number, mode: string) {
+  const filter = useMetaFilter();
+  return useDl(["build-stats", heroId, buildId, mode, filter], () => getDeadlock<BuildStatsResponse>("build-stats", { heroId, buildId, mode, ...filter }), 360);
 }
 export const useBuildDetail = (heroId: number, buildId: number | null) =>
   useDl(["build", heroId, buildId], () => getBuildDetail({ heroId, buildId: buildId ?? 0 }), 720, buildId !== null);

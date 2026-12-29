@@ -167,3 +167,20 @@ test("hero lore is in Portuguese, the name stays as in the game", async () => {
   expect((await call({ op: "hero-profile", heroId: "13" })).body).toMatchObject({ heroName: "Haze", lore: "Era uma vez\nela" });
   expect((await call({ op: "hero-profile", heroId: "27" })).body.lore).toContain("Kaori");
 });
+
+test("builds: averages weigh matches, and the common skill order stops at the majority", async () => {
+  const { commonPath, styleOf } = await import("../server/deadlock/builds.js");
+  const style = styleOf([
+    { matches: 1, total_kills: 10, total_deaths: 0, total_duration_s: 600, total_net_worth: 6000 },
+    { matches: 3, total_kills: 6, total_deaths: 4, total_assists: 4, total_duration_s: 1800, total_net_worth: 30000 },
+  ]);
+  expect(style).toMatchObject({ kills: 4, deaths: 1, kda: 5, soulsPerMin: 900, accuracy: 0 });
+  const node = (path: number[], matches: number) => ({ path, matches, winRate: 0.5 });
+  expect(commonPath([node([1], 90), node([2], 10), node([1, 2], 60), node([2, 9], 80), node([1, 2, 3], 40)], 100)?.path).toEqual([1, 2]);
+  expect(commonPath([node([1], 30)], 100)).toBeNull();
+});
+
+test("builds: rejects an unknown mode before calling the API", async () => {
+  expect((await call({ op: "builds", heroId: "1", mode: "x&hero_ids=2" })).status).toBe(400);
+  expect(upstreamCalls).toEqual([]);
+});

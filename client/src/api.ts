@@ -422,6 +422,8 @@ export interface BuildDetailItem {
   iconUrl: string | null;
   /** "upgrade" for shop items; anything else is a hero ability. */
   kind: string;
+  /** What the author wrote about the item. */
+  note: string | null;
 }
 
 export interface BuildDetailCategory {

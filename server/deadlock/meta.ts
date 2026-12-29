@@ -317,6 +317,8 @@ interface BuildDetailItem {
   iconUrl: string | null;
   /** "upgrade" for shop items; anything else is a hero ability. */
   kind: string;
+  /** O que o autor escreveu sobre o item. */
+  note: string | null;
 }
 
 interface BuildDetailCategory {
@@ -337,10 +339,12 @@ export interface BuildDetailResponse {
 
 /** The game's own phase keys, as authors see them, -> Portuguese. */
 function buildCategoryLabel(raw: string): string {
-  if (raw === "#Citadel_HeroBuilds_EarlyGame") return "Início de jogo";
-  if (raw === "#Citadel_HeroBuilds_MidGame") return "Meio de jogo";
-  if (raw === "#Citadel_HeroBuilds_LateGame") return "Fim de jogo";
-  return raw;
+  if (raw === "#Citadel_HeroBuilds_Lane") return "Fase de lane";
+  if (raw === "#Citadel_HeroBuilds_EarlyGame" || raw === "#Citadel_HeroBuilds_Early") return "Início de jogo";
+  if (raw === "#Citadel_HeroBuilds_MidGame" || raw === "#Citadel_HeroBuilds_Mid") return "Meio de jogo";
+  if (raw === "#Citadel_HeroBuilds_LateGame" || raw === "#Citadel_HeroBuilds_Late") return "Fim de jogo";
+  // Chave do jogo ainda sem tradução: melhor "Core Items" que a chave crua.
+  return raw.replace(/^#Citadel_HeroBuilds_(.+)$/, (_, key: string) => key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"));
 }
 
 export async function handleBuildDetail(
@@ -365,7 +369,7 @@ export async function handleBuildDetail(
           mod_categories?: {
             name?: string;
             description?: string;
-            mods?: { ability_id?: number }[];
+            mods?: { ability_id?: number; annotation?: string | null }[];
           }[];
         };
       };
@@ -376,30 +380,30 @@ export async function handleBuildDetail(
     }
     const categoriesRaw = (build.details?.mod_categories ?? [])
       .map((c) => ({
-        name: buildCategoryLabel(c.name ?? "Itens"),
+        name: buildCategoryLabel(c.name?.trim() || "Itens"),
         description: c.description ?? null,
-        ids: (c.mods ?? [])
-          .map((m) => (typeof m.ability_id === "number" ? m.ability_id : 0))
-          .filter((id) => id > 0),
+        mods: (c.mods ?? []).flatMap((m) =>
+          typeof m.ability_id === "number" && m.ability_id > 0 ? [{ id: m.ability_id, note: m.annotation?.trim() || null }] : [],
+        ),
       }))
-      .filter((c) => c.ids.length > 0);
+      .filter((c) => c.mods.length > 0);
     if (categoriesRaw.length === 0) {
       return fail("Essa build não tem itens listados na API comunitária.");
     }
 
     const [shop, abilities] = await Promise.all([shopCatalog(), abilityCatalog()]);
-    const resolve = (id: number): BuildDetailItem | null => {
+    const resolve = ({ id, note }: { id: number; note: string | null }): BuildDetailItem | null => {
       const item = shop.get(id);
-      if (item) return { itemId: id, ...item, kind: "upgrade" };
+      if (item) return { itemId: id, ...item, kind: "upgrade", note };
       const ability = abilities.get(id);
-      return ability ? { itemId: id, ...ability, slotType: null, tier: null, kind: "ability" } : null;
+      return ability ? { itemId: id, ...ability, slotType: null, tier: null, kind: "ability", note } : null;
     };
 
     const categories: BuildDetailCategory[] = categoriesRaw
       .map((c) => ({
         name: c.name,
         description: c.description,
-        items: c.ids
+        items: c.mods
           .map(resolve)
           .filter((i): i is BuildDetailItem => i !== null),
       }))

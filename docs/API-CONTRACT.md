@@ -483,6 +483,8 @@ depois do login e devolve a última cópia boa se a API de origem falhar.
 | `pulse` | — | 30 min | jogadores agora, partidas por dia, picos guardados |
 | `trends` | — | 12 h | vitórias e escolha por herói, por semana |
 | `benchmark` | `heroId`, `tier` | 24 h | percentis de **partidas** (não de jogadores) em 30 dias |
+| `builds` | `heroId`, `mode`, `period`, `tier` | 24 h | as 80 builds mais jogadas do herói, com autor e médias |
+| `build-stats` | `heroId`, `buildId`, `mode`, `period`, `tier` | 24 h | compras, habilidades, confrontos e duração de uma build |
 | `hero-*`, `build-detail`, `sounds` | ver abaixo | sim | glossário, builds e sons |
 
 `hero-roster`, `hero-meta`, `hero-counters`, `hero-synergy`,
