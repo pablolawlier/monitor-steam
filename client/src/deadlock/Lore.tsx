@@ -11,11 +11,12 @@ function Hero({ name }: { name: string }) {
   return <Link to={heroPath({ name })} className="link">{name}</Link>;
 }
 
-function Chapter({ title, children }: { title: string; children: ReactNode }) {
+/** `wide`: em tela grande ocupa a largura toda, com o texto em duas colunas. */
+function Chapter({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h3 className="heading text-[var(--text)]">{title}</h3>
-      {children}
+    <section className={wide ? "xl:col-span-2" : ""}>
+      <h3 className="heading mb-3 text-[var(--text)]">{title}</h3>
+      <div className={`space-y-3 ${wide ? "gap-12 xl:columns-2 xl:[&>p]:break-inside-avoid" : ""}`}>{children}</div>
     </section>
   );
 }
@@ -42,7 +43,7 @@ export function Lore() {
         </div>
       </header>
 
-      <div className="max-w-[68ch] space-y-10 text-base leading-relaxed text-[var(--text)]">
+      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 text-[var(--text)]">
         <Chapter title="O Turbilhão">
           <p>
             Muita gente acredita que o sobrenatural chegou ao mundo há 50 anos. Não é verdade: ele sempre esteve por
@@ -69,7 +70,7 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <Chapter title="Nova Iorque">
+        <Chapter title="Nova Iorque" wide>
           <p>
             A cidade ganhou o apelido de <strong>Maçã Amaldiçoada</strong>. Nela, <Hero name="Infernus" />, uma
             criatura de outra dimensão que domina o fogo, trabalha em um bar. A unicórnio <Hero name="Celeste" /> se
@@ -82,10 +83,10 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <Chapter title="Quem disputa o poder">
-          <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        <Chapter title="Quem disputa o poder" wide>
+          <dl className="border-b border-[var(--border)]">
             {FACTIONS.map((f) => (
-              <div key={f.name} className="py-3 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-4">
+              <div key={f.name} className="break-inside-avoid border-t border-[var(--border)] py-3 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-4 xl:block">
                 <dt className="font-extrabold">{f.name}</dt>
                 <dd className="text-[var(--dim)]">{f.text}</dd>
               </div>
@@ -93,7 +94,7 @@ export function Lore() {
           </dl>
         </Chapter>
 
-        <Chapter title="Os Patronos e o Ritual">
+        <Chapter title="Os Patronos e o Ritual" wide>
           <p>
             Além do nosso mundo existem os <strong>Patronos</strong>. Há quem queira invocá-los, cada um pelo seu
             motivo. <Hero name="Viscous" /> quer proteger o oceano do Adversário, um predador que aterroriza as
@@ -110,7 +111,7 @@ export function Lore() {
           </p>
         </Chapter>
 
-        <p className="border-t border-[var(--border)] pt-4 text-sm text-[var(--dim)]">
+        <p className="border-t border-[var(--border)] pt-4 text-sm xl:col-span-2 text-[var(--dim)]">
           Resumo feito pelo Monitor Steam a partir das histórias dos heróis, não um texto oficial. Duas ligações são
           interpretação nossa: que o Turbilhão, o portal do Central Park e os “50 anos” são o mesmo evento, e que o
           Ritual serve para invocar os Patronos.
