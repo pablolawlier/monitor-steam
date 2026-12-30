@@ -1,4 +1,4 @@
-// Meu jogo: evolução, comparação com o próprio nível, partidas e companhia.
+// Meu jogo: evolução, hábitos, comparação com o próprio nível, partidas e companhia.
 
 import { newsTitle } from "./patchNotes";
 import { lazy, Suspense, useMemo, useState } from "react";
@@ -12,6 +12,7 @@ import {
   type Bucket, type ModeFilter,
 } from "./playerStats";
 import { Goals } from "./Goals";
+import { Habits } from "./Habits";
 import { Choice, Message, Panel, Portrait, Tabs, Tile, count, decimal, pct, shortDate } from "./parts";
 import { useBenchmark, useHeroRoster, useNews, usePlayer, useSocial } from "./queries";
 
@@ -32,7 +33,7 @@ export interface MyGameProps {
 
 export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
   const { params } = useRoute();
-  const view = ["metas", "partidas", "historico", "companhia"].find((v) => v === params.get("ver")) ?? "evolucao";
+  const view = ["habitos", "metas", "partidas", "historico", "companhia"].find((v) => v === params.get("ver")) ?? "evolucao";
   const playerQuery = usePlayer(steamId);
   const roster = useHeroRoster().data;
   const heroes = useMemo(() => new Map((roster?.heroes ?? []).map((h) => [h.heroId, h])), [roster]);
@@ -46,6 +47,7 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
         label="Meu jogo"
         items={[
           { to: "/deadlock", text: "Evolução", active: view === "evolucao" },
+          { to: "/deadlock?ver=habitos", text: "Hábitos", active: view === "habitos" },
           { to: "/deadlock?ver=metas", text: "Metas", active: view === "metas" },
           { to: "/deadlock?ver=partidas", text: "Partidas", active: view === "partidas" },
           { to: "/deadlock?ver=historico", text: "Histórico", active: view === "historico" },
@@ -65,6 +67,8 @@ export function MyGame({ steamId, profile, setNotice }: MyGameProps) {
             Tentar de novo
           </button>
         </Panel>
+      ) : view === "habitos" ? (
+        <HabitsView player={player} />
       ) : view === "metas" ? (
         <Goals steamId={steamId} player={player} heroes={roster?.heroes ?? []} />
       ) : view === "partidas" ? (
@@ -104,6 +108,25 @@ function usePeriod(player: PlayerResponse) {
   return { period, mode, matches, now, patchAt, patchTitle: patch?.title ?? null };
 }
 
+function PeriodBar({ period, mode }: { period: Period; mode: ModeFilter }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-2">
+      <Choice label="Período" value={period} options={PERIODS} onChange={(v) => setParams({ de: v === "90" ? null : v })} />
+      <Choice label="Modo" value={mode} options={MODES} onChange={(v) => setParams({ modo: v === "todas" ? null : v })} />
+    </div>
+  );
+}
+
+function HabitsView({ player }: { player: PlayerResponse }) {
+  const { period, mode, matches } = usePeriod(player);
+  return (
+    <>
+      <PeriodBar period={period} mode={mode} />
+      <Habits all={player.matches} matches={matches} />
+    </>
+  );
+}
+
 function Evolution({ player, hero, name, setNotice, onOpen }: { player: PlayerResponse; hero: HeroLookup; name: string; setNotice: (t: string) => void; onOpen: (id: number) => void }) {
   const { period, mode, matches, now, patchAt, patchTitle } = usePeriod(player);
   const total = summarize(matches);
@@ -120,10 +143,7 @@ function Evolution({ player, hero, name, setNotice, onOpen }: { player: PlayerRe
   return (
     <>
       <RankBanner player={player} />
-      <div className="flex flex-wrap gap-x-4 gap-y-2">
-        <Choice label="Período" value={period} options={PERIODS} onChange={(v) => setParams({ de: v === "90" ? null : v })} />
-        <Choice label="Modo" value={mode} options={MODES} onChange={(v) => setParams({ modo: v === "todas" ? null : v })} />
-      </div>
+      <PeriodBar period={period} mode={mode} />
       {matches.length === 0 ? (
         <Panel title="Nenhuma partida nesse recorte"><Message>Escolhe um período maior ou outro modo.</Message></Panel>
       ) : (
