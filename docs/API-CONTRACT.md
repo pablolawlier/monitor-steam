@@ -341,6 +341,18 @@ Response `200`:
   `deriveHubSummary` (`client/src/AchievementHub.tsx`, compartilhado com
   o hub individual).
 
+### `op: "achievements-progress"` — quantas conquistas de quantas (lista "Quase prontas")
+
+Request: `{ "op": "achievements-progress", "steamId", "appids": [1 a 40], "apiKey"? }`
+→ `200 { "games": [{ "appid", "unlocked", "total" }], "limited": false }`.
+
+Um `GetPlayerAchievements` por jogo. `total: 0` = jogo sem conquistas. Jogo que
+falhou não vem na lista; `limited: true` = a Steam respondeu 429 e o resto do lote
+não foi lido. Fora de 1 a 40 appids → `400 invalid_appids`. O cliente guarda o
+resultado em `localStorage["monitor-steam:achievements-progress:<steamId>"]` e só
+relê jogos jogados desde então ou lidos há mais de 30 dias
+(`client/src/achievementMath.ts`).
+
 ### `op: "friends"` — lista de amigos do perfil (aba Comparar)
 
 Entregue em 23/12/2026 (Frente 1). `ISteamUser/GetFriendList/v1`

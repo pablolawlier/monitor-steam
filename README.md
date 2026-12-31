@@ -5,7 +5,7 @@ React + Vite no navegador, Vercel Functions no servidor e Upstash Redis para
 contas, cache e histórico.
 
 - **Monitor, Biblioteca e Conquistas**: horas, jogos, horas por dia e
-  caça-conquistas.
+  caça-conquistas, com os jogos mais fáceis de fechar em toda a biblioteca.
 - **Card**: imagem do jogo em três formatos, e card animado de partidas.
 - **Comparar**: até quatro perfis lado a lado.
 - **No celular**: dá para instalar pelo botão no topo; abre em tela cheia, com

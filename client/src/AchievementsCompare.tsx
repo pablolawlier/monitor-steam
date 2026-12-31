@@ -14,10 +14,10 @@ import {
 import type { SteamUser } from "./App";
 import {
   deriveHubSummary,
-  formatGlobalPct,
   type HubGameStats,
   type HubSummary,
 } from "./AchievementHub";
+import { formatGlobalPct } from "./AlmostDone";
 import { formatPct } from "./format";
 import { Icon, ICONS, SectionTitle } from "./ui";
 
