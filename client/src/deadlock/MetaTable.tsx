@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { HeroRosterHero } from "../api";
 import { Link } from "../router";
 import { Sparkline } from "./charts";
+import { usePicks } from "./HeroPicks";
 import { byHero, filterMatches } from "./playerStats";
 import { Choice, Message, MetaFilterBar, Panel, Portrait, count, heroPath, pct } from "./parts";
 import { useHeroRoster, useMetaFilter, usePlayer, useTrends } from "./queries";
@@ -40,11 +41,9 @@ export function MetaTable({ steamId }: { steamId: string }) {
     return list.sort((a, b) => by[sort](b) - by[sort](a));
   }, [roster, trends, player, sort]);
 
-  // Forte no meta e já provado nas mãos da pessoa (10+ partidas).
-  const picks = rows
-    .filter((r) => r.hero.winRate >= 0.5 && (r.mine?.matches ?? 0) >= 10 && (r.mine?.winRate ?? 0) >= 0.5)
-    .sort((a, b) => (b.mine!.winRate + b.hero.winRate) - (a.mine!.winRate + a.hero.winRate))
-    .slice(0, 3);
+  // As mesmas sugestões de Meu jogo → Com quem jogar, para não haver duas respostas.
+  const { picks: suggested, heroes, rank } = usePicks(player);
+  const picks = suggested?.play ?? [];
 
   const moved = rows.filter((r) => r.change !== null).sort((a, b) => b.change! - a.change!);
   const movers = [
@@ -59,10 +58,13 @@ export function MetaTable({ steamId }: { steamId: string }) {
       {/* No PC os destaques ficam ao lado da tabela; só acompanham a rolagem se couberem na altura. */}
       <aside aria-label="Destaques" className={`min-w-0 space-y-4 xl:order-last xl:[@media(min-height:56rem)]:sticky xl:[@media(min-height:56rem)]:top-4 ${picks.length === 0 ? "hidden xl:block" : ""}`}>
         {picks.length > 0 && (
-          <Panel title="Boas escolhas para você agora" note="Heróis acima de 50% no recorte e também nas suas partidas da temporada (mínimo de 10).">
+          <Panel
+            title="Boas escolhas para você agora"
+            note={<>{rank ? `No seu rank, ${rank}` : "Em todos os ranks"}, sem mudar com os filtros. <Link to="/deadlock?ver=herois" className="link">Ver com quem jogar</Link></>}
+          >
             <ul className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-              {picks.map(({ hero, mine }) => (
-                <HeroLine key={hero.heroId} hero={hero} note={`você ${pct(mine!.winRate)} · geral ${pct(hero.winRate)}`} />
+              {picks.map((p) => (
+                <HeroLine key={p.heroId} hero={heroes.get(p.heroId)!} note={`chance estimada: ${Math.round(p.estimate * 100)}%`} />
               ))}
             </ul>
           </Panel>

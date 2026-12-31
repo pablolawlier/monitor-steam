@@ -482,6 +482,7 @@ depois do login e devolve a última cópia boa se a API de origem falhar.
 | `map` | — | 24 h | posições, tempos e almas do mapa, e rotas de farm calculadas (`server/deadlock/farm.ts`) |
 | `pulse` | — | 30 min | jogadores agora, partidas por dia, picos guardados |
 | `trends` | — | 12 h | vitórias e escolha por herói, por semana |
+| `rank-heroes` | `tier` (0 = todos) | 12 h | partidas e vitórias de cada herói só nesse rank, em 30 dias |
 | `benchmark` | `heroId`, `tier` | 24 h | percentis de **partidas** (não de jogadores) em 30 dias |
 | `builds` | `heroId`, `mode`, `duration`, `period`, `tier` | 24 h | as 80 builds mais jogadas do herói, com autor, médias e os itens que as separam |
 | `build-stats` | `heroId`, `buildId`, `mode`, `duration`, `period`, `tier` | 24 h | compras, habilidades, confrontos, duração e curva de almas de uma build |
