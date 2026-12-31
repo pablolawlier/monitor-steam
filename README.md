@@ -12,11 +12,11 @@ contas, cache e histórico.
   ícone próprio.
 - **Deadlock**
   - Meu jogo: rank, evolução por semana, comparação com o próprio rank, antes e
-    depois do patch, metas semanais, linha do tempo das partidas, retrospectiva da temporada.
+    depois do patch, com quem jogar no seu rank, hábitos (sequências, sessões, horários), metas semanais, linha do tempo das partidas, retrospectiva da temporada.
   - Builds: as mais jogadas de cada herói, com vitórias, compras e confrontos.
   - Heróis e Meta: builds, itens com impacto na vitória, confrontos e
     tendências, por período e rank.
-  - Novidades: patches traduzidos, o que mudou nos seus heróis, movimento do jogo e avisos no Discord.
+  - Novidades: patches traduzidos, o que mudou nos seus heróis, movimento do jogo e avisos no Discord, com resumo da semana.
   - Mapa: objetivos, caixas, criaturas, tempos e rotas de farm sugeridas.
   - Lore: o mundo do jogo, resumido a partir das histórias dos heróis.
 
@@ -26,7 +26,7 @@ contas, cache e histórico.
 | --- | --- |
 | `api/` | endpoints públicos: **todo arquivo aqui vira uma rota** |
 | `server/` | código usado pelos endpoints |
-| `shared/` | tipos usados dos dois lados |
+| `shared/` | tipos e contas usados dos dois lados |
 | `client/src/` | o app |
 | `docs/API-CONTRACT.md` | operações, parâmetros e erros |
 

@@ -630,7 +630,7 @@ async function handleAlerts(body: Record<string, unknown>, req: VercelRequest): 
   const current = await loadAlerts(user.id);
   if (body.op === "alerts-remove") {
     await removeAlerts(user.id);
-    return { status: 200, json: { configured: false, news: false, rank: false } };
+    return { status: 200, json: { configured: false, news: false, rank: false, weekly: false } };
   }
   if (body.op === "alerts-save") {
     const typed = asString(body.webhook)?.trim();
@@ -642,6 +642,9 @@ async function handleAlerts(body: Record<string, unknown>, req: VercelRequest): 
       webhook,
       news: body.news === true,
       rank: body.rank === true,
+      weekly: body.weekly === true,
+      // Fica mesmo desligado: religar não repete uma semana já enviada.
+      weekSent: current?.weekSent,
       newsSince: current?.news ? current.newsSince : new Date().toISOString(),
       lastRank: current?.rank ? current.lastRank : null,
     };
@@ -649,11 +652,16 @@ async function handleAlerts(body: Record<string, unknown>, req: VercelRequest): 
       return { status: 400, json: errBody("webhook_failed", "O Discord não aceitou esse webhook. Confere se ele ainda existe.") };
     }
     await saveAlerts(user.id, next);
-    return { status: 200, json: { configured: true, news: next.news, rank: next.rank } };
+    return { status: 200, json: { configured: true, news: next.news, rank: next.rank, weekly: next.weekly } };
   }
   return {
     status: 200,
-    json: { configured: current !== null, news: current?.news ?? false, rank: current?.rank ?? false },
+    json: {
+      configured: current !== null,
+      news: current?.news ?? false,
+      rank: current?.rank ?? false,
+      weekly: current?.weekly ?? false,
+    },
   };
 }
 

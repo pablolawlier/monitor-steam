@@ -4,6 +4,7 @@ import type {
   Profile,
 } from "./api";
 
+export { formatKda } from "../../shared/stats";
 export type { Dashboard, DeadlockStats, Game, Profile } from "./api";
 
 /** Deadlock: no Steam achievements/stats; community API fills the gap. */
@@ -27,11 +28,6 @@ export function recentStreak(results: boolean[]): { kind: "win" | "loss"; count:
   let count = 0;
   for (let i = results.length - 1; i >= 0 && results[i] === last; i--) count += 1;
   return { kind: last ? "win" : "loss", count };
-}
-
-/** 3.03 -> "3,03" */
-export function formatKda(kda: number): string {
-  return kda.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** Steam playtime is in minutes. "466h", "21,5h", "45min". */

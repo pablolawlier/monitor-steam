@@ -33,7 +33,7 @@ import { handlePlayer, handleSocial } from "../server/deadlock/player.js";
 import { handleSounds } from "../server/deadlock/sounds.js";
 import { handleStats } from "../server/deadlock/stats.js";
 import { resolveWindow, type MetaWindow } from "../server/deadlock/window.js";
-import { handleBenchmark, handlePulse, handleTrends } from "../server/deadlock/world.js";
+import { handleBenchmark, handlePulse, handleRankHeroes, handleTrends } from "../server/deadlock/world.js";
 
 const HOUR = 60 * 60;
 const isAvailable = (d: { available: boolean }): boolean => d.available;
@@ -117,6 +117,10 @@ const OPS: Record<string, (p: Params) => Promise<unknown>> = {
     const hero = p.hero();
     const tier = p.int("tier", 0, 11, 0) || null;
     return cachedOp(`benchmark:${hero}:${tier}`, 24 * HOUR, () => handleBenchmark(hero, tier), isAvailable);
+  },
+  "rank-heroes": (p) => {
+    const tier = p.int("tier", 0, 11, 0) || null;
+    return cachedOp(`rank-heroes:${tier}`, 12 * HOUR, () => handleRankHeroes(tier), isAvailable);
   },
   "hero-roster": async (p) => {
     const w = await p.window();
