@@ -202,3 +202,11 @@ test("builds: items are compared by matches, leaving out the ones that split not
   expect(gaps.map((g) => [g.itemId, g.builds, g.share, Number(g.gain.toFixed(3))])).toEqual([[1, 3, 0.5, 0.1], [2, 3, 0.5, -0.1]]);
   expect(itemGaps([])).toEqual([]);
 });
+
+test("rank-heroes: asks for one rank only, and validates it", async () => {
+  await call({ op: "rank-heroes", tier: "4" });
+  expect(upstreamCalls[0]).toMatch(/game_mode=normal.*min_average_badge=41&max_average_badge=46/);
+  await call({ op: "rank-heroes" });
+  expect(upstreamCalls[1]).not.toContain("badge");
+  expect((await call({ op: "rank-heroes", tier: "99" })).status).toBe(400);
+});

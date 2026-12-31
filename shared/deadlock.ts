@@ -122,6 +122,15 @@ export interface TrendsResponse {
   heroes: { heroId: number; winRate: (number | null)[]; pickRate: (number | null)[] }[];
 }
 
+/** Vitórias de cada herói num rank, nos últimos 30 dias. */
+export interface RankHeroesResponse {
+  available: boolean;
+  error: string | null;
+  /** Tier de rank, ou null = todos. */
+  tier: number | null;
+  heroes: { heroId: number; matches: number; wins: number }[];
+}
+
 export interface BenchmarkResponse {
   available: boolean;
   error: string | null;

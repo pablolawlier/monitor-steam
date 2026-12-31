@@ -12,7 +12,7 @@ contas, cache e histórico.
   ícone próprio.
 - **Deadlock**
   - Meu jogo: rank, evolução por semana, comparação com o próprio rank, antes e
-    depois do patch, hábitos (sequências, sessões, horários), metas semanais, linha do tempo das partidas, retrospectiva da temporada.
+    depois do patch, com quem jogar no seu rank, hábitos (sequências, sessões, horários), metas semanais, linha do tempo das partidas, retrospectiva da temporada.
   - Builds: as mais jogadas de cada herói, com vitórias, compras e confrontos.
   - Heróis e Meta: builds, itens com impacto na vitória, confrontos e
     tendências, por período e rank.

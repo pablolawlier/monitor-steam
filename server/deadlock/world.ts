@@ -5,7 +5,7 @@ import { timeoutSignal } from "../http.js";
 import { remember } from "../responseCache.js";
 import { DAY, deadlockGet, numField, rowsOf } from "./client.js";
 import { currentSeason } from "./window.js";
-import type { BenchmarkMetric, Concurrent, PulseResponse, TrendsResponse, BenchmarkResponse } from "../../shared/deadlock.js";
+import type { BenchmarkMetric, Concurrent, PulseResponse, TrendsResponse, BenchmarkResponse, RankHeroesResponse } from "../../shared/deadlock.js";
 
 const DEADLOCK_APPID = 1422450;
 
@@ -109,12 +109,34 @@ const BENCHMARK_METRICS: BenchmarkMetric[] = [
 ];
 const PERCENTILES = [1, 5, 10, 25, 50, 75, 90, 95, 99] as const;
 
+/** Partidas normais dos últimos 30 dias, só do rank pedido (null = todos). */
+function lastMonthAt(tier: number | null): string {
+  const since = Math.floor(Date.now() / 1000 / DAY - 30) * DAY;
+  const rank = tier ? `&min_average_badge=${tier * 10 + 1}&max_average_badge=${tier * 10 + 6}` : "";
+  return `game_mode=normal&min_unix_timestamp=${since}${rank}`;
+}
+
+export async function handleRankHeroes(tier: number | null): Promise<RankHeroesResponse> {
+  try {
+    const heroes = rowsOf(await deadlockGet(`/v1/analytics/hero-stats?${lastMonthAt(tier)}`))
+      .map((r) => ({ heroId: numField(r.hero_id), matches: numField(r.matches), wins: numField(r.wins) }))
+      .filter((h) => h.heroId > 0 && h.matches > 0);
+    if (heroes.length === 0) throw new Error("Ainda não há partidas suficientes nesse rank.");
+    return { available: true, error: null, tier, heroes };
+  } catch (e) {
+    return {
+      available: false,
+      error: e instanceof Error ? e.message : "Não consegui buscar os heróis do seu rank agora.",
+      tier,
+      heroes: [],
+    };
+  }
+}
+
 export async function handleBenchmark(heroId: number, tier: number | null): Promise<BenchmarkResponse> {
   try {
-    const since = Math.floor(Date.now() / 1000 / DAY - 30) * DAY;
-    const rank = tier ? `&min_average_badge=${tier * 10 + 1}&max_average_badge=${tier * 10 + 6}` : "";
     const raw = (await deadlockGet(
-      `/v1/analytics/player-stats/metrics?hero_ids=${heroId}&game_mode=normal&min_unix_timestamp=${since}${rank}`,
+      `/v1/analytics/player-stats/metrics?hero_ids=${heroId}&${lastMonthAt(tier)}`,
     )) as Record<string, Record<string, unknown> | undefined>;
     const metrics: BenchmarkResponse["metrics"] = {};
     for (const name of BENCHMARK_METRICS) {
