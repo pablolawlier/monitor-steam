@@ -11,14 +11,15 @@ import {
   type HubAchievement,
   type HubGame,
 } from "./api";
+import { AchIcon, AlmostDone, formatGlobalPct } from "./AlmostDone";
+import { rarityPoints } from "./achievementMath";
 import { formatPct } from "./format";
 import { CapsuleThumb, Icon, ICONS, SectionTitle } from "./ui";
 
 // ---------------------------------------------------------------------------
 // Caça-conquistas — hub de conclusão da biblioteca (ideia nº 2 da pesquisa
 // de diferenciais). Lê as conquistas dos jogos mais jogados com horas e
-// agrega: % de conclusão, jogos perfeitos, "quase lá", conquista mais rara,
-// próximas conquistas "fáceis" e pontos de raridade estilo SteamHunters.
+// agrega: % de conclusão, jogos perfeitos, conquista mais rara e pontos de raridade estilo SteamHunters.
 //
 // Dados: POST /api/steam op "achievements-hub" (GetPlayerAchievements +
 // GetSchemaForGame + GetGlobalAchievementPercentagesForApp por jogo).
@@ -30,30 +31,9 @@ import { CapsuleThumb, Icon, ICONS, SectionTitle } from "./ui";
 const HUB_GAMES = 20;
 /** "Quase lá": jogos com pelo menos 80% das conquistas, sem fechar. */
 const ALMOST_MIN_PCT = 80;
-/** Quantas conquistas "fáceis" sugerir. */
-const EASY_NEXT_COUNT = 8;
 
 /** Ordenação da lista de jogos analisados. */
 type GameSort = "pct" | "unlocked" | "name";
-
-/**
- * Pontos de raridade por conquista desbloqueada: 100 ÷ % global de
- * desbloqueio, com teto de 500 por conquista (raridade ≤ 0,2%) e mínimo
- * de 1. Ex.: 50% → 2 pts, 10% → 10 pts, 1% → 100 pts, 0,2% → 500 pts.
- * Sem % global, a conquista vale 0 (não dá pra medir a raridade).
- */
-export function rarityPoints(globalPct: number | null): number {
-  if (globalPct === null) return 0;
-  return Math.min(500, Math.max(1, Math.round(100 / Math.max(globalPct, 0.2))));
-}
-
-/** 0,37% / 12,5% — duas casas quando é raro (< 1%), uma casa no resto. */
-export function formatGlobalPct(pct: number): string {
-  return `${pct.toLocaleString("pt-BR", {
-    minimumFractionDigits: pct < 1 ? 2 : 1,
-    maximumFractionDigits: 2,
-  })}%`;
-}
 
 function ProgressBar({ pct }: { pct: number }) {
   return (
@@ -69,44 +49,7 @@ function ProgressBar({ pct }: { pct: number }) {
   );
 }
 
-function AchIcon({
-  achievement,
-  size = "h-12 w-12",
-}: {
-  achievement: HubAchievement;
-  size?: string;
-}) {
-  const url = achievement.achieved ? achievement.iconUrl : achievement.iconGrayUrl ?? achievement.iconUrl;
-  if (!url) {
-    return (
-      <span
-        className={`${size} flex shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-lg font-bold text-[var(--dim)]`}
-        aria-hidden="true"
-      >
-        {achievement.displayName.slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-  return (
-    <img
-      src={url}
-      alt={`Ícone da conquista ${achievement.displayName}`}
-      loading="lazy"
-      className={`${size} shrink-0 rounded-xl object-cover`}
-      onError={(e) => {
-        e.currentTarget.style.display = "none";
-      }}
-    />
-  );
-}
-
 export interface RarestEntry {
-  achievement: HubAchievement;
-  gameName: string;
-  appid: number;
-}
-
-export interface EasyEntry {
   achievement: HubAchievement;
   gameName: string;
   appid: number;
@@ -130,7 +73,6 @@ export interface HubSummary {
   perfect: HubGameStats[];
   almost: (HubGameStats & { pct: number; missing: number })[];
   rarest: RarestEntry | null;
-  easyNext: EasyEntry[];
   rarityPointsTotal: number;
 }
 
@@ -186,17 +128,6 @@ export function deriveHubSummary(
     }
   }
 
-  const almostAppids = new Set(almost.map((g) => g.appid));
-  const easyNext: EasyEntry[] = covered
-    .filter((g) => almostAppids.has(g.appid))
-    .flatMap((g) =>
-      g.achievements
-        .filter((a) => !a.achieved && a.globalPct !== null)
-        .map((a) => ({ achievement: a, gameName: g.displayName, appid: g.appid })),
-    )
-    .sort((a, b) => (b.achievement.globalPct ?? 0) - (a.achievement.globalPct ?? 0))
-    .slice(0, EASY_NEXT_COUNT);
-
   return {
     covered,
     noData,
@@ -207,7 +138,6 @@ export function deriveHubSummary(
     perfect,
     almost,
     rarest,
-    easyNext,
     rarityPointsTotal,
   };
 }
@@ -413,7 +343,7 @@ export function AchievementHub({
                   {stats.almost.length}
                 </p>
                 <p className="mt-0.5 text-xs leading-snug text-[var(--dim)]">
-                  {stats.almost.length === 1 ? "jogo" : "jogos"} quase lá (≥ {ALMOST_MIN_PCT}%)
+                  {stats.almost.length === 1 ? "jogo" : "jogos"} quase lá (≥ {ALMOST_MIN_PCT}%) de {stats.covered.length} analisados
                 </p>
               </div>
             </div>
@@ -428,6 +358,8 @@ export function AchievementHub({
               </p>
             )}
           </section>
+
+          <AlmostDone key={steamId} games={dashboard.games} steamId={steamId} apiKey={apiKey} />
 
           {/* Jogos analisados — a lista que faltava: cada jogo com arte,
               desbloqueadas/total e % com barra. Sem dados vão no fim, com
@@ -542,39 +474,6 @@ export function AchievementHub({
             </section>
           )}
 
-          {/* Quase lá */}
-          {stats.almost.length > 0 && (
-            <section aria-label="Jogos quase lá" className="py-3">
-              <SectionTitle>Quase lá — falta pouco pra fechar</SectionTitle>
-              <ul className="grid grid-cols-1 gap-x-10 gap-y-4 xl:grid-cols-2 3xl:grid-cols-3">
-                {stats.almost.map((g) => {
-                  const game = g.game;
-                  return (
-                    <li key={g.appid}>
-                      <div className="flex items-center gap-3">
-                        {game && <CapsuleThumb game={game} className="h-14 w-10" />}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-bold leading-tight text-[var(--text)]">{g.displayName}</p>
-                          <p className="mt-0.5 text-xs text-[var(--dim)]">
-                            faltam {g.missing} de {g.total} · {formatPct(g.pct / 100)}
-                          </p>
-                        </div>
-                        {/* Percentual em fonte proporcional (Archivo): em mono, a
-                            vírgula decimal rende "49, 5%" com espaço largo. */}
-                        <p className="shrink-0 text-lg font-bold text-[var(--text)]">
-                          {formatPct(g.pct / 100)}
-                        </p>
-                      </div>
-                      <div className="mt-2">
-                        <ProgressBar pct={g.pct} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
           {/* Conquista mais rara */}
           {stats.rarest && (
             <section aria-label="Conquista mais rara" className="py-3">
@@ -603,53 +502,8 @@ export function AchievementHub({
             </section>
           )}
 
-          {/* Próximas fáceis */}
-          {stats.easyNext.length > 0 && (
-            <section aria-label="Próximas conquistas fáceis" className="py-3">
-              <SectionTitle>Próximas fáceis — fecha esses jogos logo</SectionTitle>
-              <p className="-mt-1 mb-3 text-sm text-[var(--dim)]">
-                Conquistas que muita gente já tem, em jogos que você tá quase zerando — as mais
-                fáceis de desbloquear pra fechar o jogo.
-              </p>
-              <ul className="grid grid-cols-1 gap-x-10 gap-y-3 xl:grid-cols-2 3xl:grid-cols-3">
-                {stats.easyNext.map((e) => (
-                  <li key={`${e.appid}-${e.achievement.apiname}`} className="flex items-start gap-3">
-                    <AchIcon achievement={e.achievement} />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold leading-tight text-[var(--text)]">
-                        {e.achievement.displayName}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-[var(--dim)]">{e.gameName}</p>
-                      {e.achievement.description && (
-                        <p className="mt-0.5 text-xs leading-snug text-[var(--dim)]">
-                          {e.achievement.description}
-                        </p>
-                      )}
-                      <p className="mt-1 text-xs font-bold text-[var(--text)]">
-                        {formatGlobalPct(e.achievement.globalPct!)} dos jogadores já têm
-                        <span className="ml-2 text-[var(--dim)]">
-                          +{rarityPoints(e.achievement.globalPct)} pts ao desbloquear
-                        </span>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {stats.covered.length > 0 &&
-            stats.perfect.length === 0 &&
-            stats.almost.length === 0 &&
-            stats.easyNext.length === 0 && (
-              <p className="rounded-3xl bg-[var(--surface)] px-5 py-8 text-center text-sm text-[var(--dim)]">
-                Nenhum jogo perfeito nem quase lá entre os analisados ainda — desbloqueia mais
-                conquistas e volta aqui.
-              </p>
-            )}
-
           <p className="text-xs leading-relaxed text-[var(--dim)]">
-            Cobertura: os {candidates.length} jogos mais jogados com horas (de{" "}
+            Cobertura do resumo: os {candidates.length} jogos mais jogados com horas (de{" "}
             {dashboard.games.length} na biblioteca)
             {stats.noData.length > 0 &&
               ` — ${stats.noData.length} sem dados de conquistas: ${stats.noData.map((g) => g.displayName).join(", ")}.`}{" "}

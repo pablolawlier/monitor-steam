@@ -275,3 +275,30 @@ test("cron: sem STEAM_API_KEY, grava as horas com a chave guardada na conta", as
     expect.objectContaining({ totalMinutes: 60, gameCount: 1 }),
   ]);
 });
+
+test("achievements-progress: sem conquistas é 0, falha fica de fora, 429 para o lote", async () => {
+  redis.set(steamKeyRedisKey("mem", STEAM_ID), encryptSteamKey(VALID_KEY, SECRET));
+  const inner = globalThis.fetch;
+  const read: number[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.includes("GetPlayerAchievements")) return inner(input, init);
+    const appid = Number(new URL(url).searchParams.get("appid"));
+    read.push(appid);
+    const reply = (status: number, playerstats: object) => new Response(JSON.stringify({ playerstats }), { status });
+    if (appid === 1) return reply(200, { success: true, achievements: [{ achieved: 1 }, { achieved: 0 }] });
+    if (appid === 2) return reply(400, { success: false, error: "Requested app has no stats" });
+    if (appid === 3) return reply(403, { success: false, error: "Profile is not public" });
+    return reply(appid === 4 ? 500 : 429, {});
+  });
+  const ask = (appids: unknown) => steam("achievements-progress", { steamId: STEAM_ID, appids });
+  expect((await ask([1, 2, 3, 4])).body).toEqual({
+    games: [{ appid: 1, unlocked: 1, total: 2 }, { appid: 2, unlocked: 0, total: 0 }],
+    limited: false,
+  });
+  read.length = 0;
+  expect((await ask(Array.from({ length: 40 }, (_, i) => i + 100))).body).toEqual({ games: [], limited: true });
+  expect(read.length).toBeLessThan(20);
+  expect((await ask([])).body.error.code).toBe("invalid_appids");
+  expect((await ask(Array.from({ length: 41 }, (_, i) => i + 1))).body.error.code).toBe("invalid_appids");
+});

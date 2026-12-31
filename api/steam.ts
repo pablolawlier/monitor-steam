@@ -19,6 +19,8 @@
 //   { op: "achievements", steamId, appid, apiKey? }
 //   { op: "achievements-hub", steamId, appids, apiKey? } — per-game
 //     achievements for the "Caça-conquistas" hub (top games by hours)
+//   { op: "achievements-progress", steamId, appids, apiKey? } — só quantas
+//     conquistas de quantas, para varrer a biblioteca em lotes de 40
 //   { op: "resolve", input, apiKey? }          — link / SteamID64 / vanity -> steamId
 //   { op: "friends", steamId, apiKey? }        — lista de amigos do perfil
 //     (GetFriendList + GetPlayerSummaries em lotes de até 100)
@@ -761,6 +763,50 @@ async function handleAchievementsHub(body: Record<string, unknown>, user: AuthUs
 }
 
 // ---------------------------------------------------------------------------
+// op: achievements-progress — quantas conquistas de quantas, uma chamada por
+// jogo, para a lista "Quase prontas" varrer a biblioteca inteira.
+// ---------------------------------------------------------------------------
+
+interface AchievementsProgressResponse {
+  games: { appid: number; unlocked: number; total: number }[];
+  limited: boolean;
+}
+
+async function handleAchievementsProgress(body: Record<string, unknown>, user: AuthUser): Promise<AchievementsProgressResponse> {
+  const steamId = requireSteamId(body.steamId);
+  const apiKey = await requireApiKey(body.apiKey, steamId, user);
+  const raw = Array.isArray(body.appids) ? body.appids : [];
+  const appids = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (appids.length === 0 || appids.length > 40) {
+    throw badRequest("invalid_appids", "Informa de 1 a 40 appids.");
+  }
+  let limited = false;
+  // 40 jogos, 8 por vez, 10 s cada: no pior caso cabe nos 60 s da função.
+  const games = await mapLimit(appids, 8, async (appid) => {
+    if (limited) return null;
+    try {
+      const qs = new URLSearchParams({ key: apiKey, steamid: steamId, appid: String(appid) });
+      const res = await fetch(`${API}/ISteamUserStats/GetPlayerAchievements/v1/?${qs}`, { signal: timeoutSignal(10000) });
+      if (res.status === 429) limited = true;
+      // A Steam responde 400 com este texto quando o jogo não tem conquistas.
+      // Qualquer outra falha deixa o jogo de fora, para tentar depois.
+      if (!res.ok && res.status !== 400) return null;
+      const stats = ((await res.json()) as {
+        playerstats?: { success?: boolean; error?: string; achievements?: { achieved: number }[] };
+      }).playerstats;
+      if (stats?.success) {
+        const list = stats.achievements ?? [];
+        return { appid, unlocked: list.filter((a) => a.achieved === 1).length, total: list.length };
+      }
+      return /no stats/i.test(stats?.error ?? "") ? { appid, unlocked: 0, total: 0 } : null;
+    } catch {
+      return null;
+    }
+  });
+  return { games: games.filter((g) => g !== null), limited };
+}
+
+// ---------------------------------------------------------------------------
 // op: friends — lista de amigos do perfil (aba Comparar)
 //
 // ISteamUser/GetFriendList/v1 (relationship=friend) devolve só steamid +
@@ -989,6 +1035,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       case "achievements-hub":
         res.status(200).json(await handleAchievementsHub(body, sessionUser));
         return;
+      case "achievements-progress":
+        res.status(200).json(await handleAchievementsProgress(body, sessionUser));
+        return;
       case "friends":
         res.status(200).json(await handleFriends(body, sessionUser));
         return;
@@ -1000,7 +1049,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           error: {
             code: "unknown_op",
             message:
-              "Op desconhecida. Usa \"dashboard\", \"achievements\", \"achievements-hub\", \"friends\" ou \"resolve\".",
+              "Op desconhecida. Usa \"dashboard\", \"achievements\", \"achievements-hub\", \"achievements-progress\", \"friends\" ou \"resolve\".",
           },
         });
         return;
