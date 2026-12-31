@@ -9,6 +9,10 @@ export interface AlertSettings {
   webhook: string;
   news: boolean;
   rank: boolean;
+  /** Resumo da semana. Ausente em quem salvou os avisos antes de ele existir. */
+  weekly?: boolean;
+  /** Segunda-feira da última semana já resumida. */
+  weekSent?: string;
   /** Última novidade já avisada (ISO). */
   newsSince: string;
   lastRank: { steamId: string; badge: number } | null;

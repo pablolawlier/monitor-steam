@@ -482,6 +482,7 @@ depois do login e devolve a última cópia boa se a API de origem falhar.
 | `map` | — | 24 h | posições, tempos e almas do mapa, e rotas de farm calculadas (`server/deadlock/farm.ts`) |
 | `pulse` | — | 30 min | jogadores agora, partidas por dia, picos guardados |
 | `trends` | — | 12 h | vitórias e escolha por herói, por semana |
+| `rank-heroes` | `tier` (0 = todos) | 12 h | partidas e vitórias de cada herói só nesse rank, em 30 dias |
 | `benchmark` | `heroId`, `tier` | 24 h | percentis de **partidas** (não de jogadores) em 30 dias |
 | `builds` | `heroId`, `mode`, `duration`, `period`, `tier` | 24 h | as 80 builds mais jogadas do herói, com autor, médias e os itens que as separam |
 | `build-stats` | `heroId`, `buildId`, `mode`, `duration`, `period`, `tier` | 24 h | compras, habilidades, confrontos, duração e curva de almas de uma build |
@@ -892,7 +893,7 @@ method_not_allowed`; corpo não-JSON → `400 invalid_body`.
 | `set-role` | só admin | `{ userId, role: "admin" \| "user" }` | `200 { user }` — papel inválido → `400 invalid_role`; rebaixar o único admin aprovado → `400 last_admin` |
 | `create-reset` | só admin | `{ userId }` | `200 { token }` — vale 1 h; o banco guarda só o hash. O link é `/redefinir#<token>` |
 | `reset-password` | público (rate limit 10/15min por IP) | `{ token, password }` | `200 { ok: true }` — uso único; encerra as sessões abertas da conta. Usado ou vencido → `400 invalid_reset` |
-| `alerts-get` / `alerts-save` / `alerts-remove` | com sessão | `{ webhook?, news, rank }` | `200 { configured, news, rank }` — só webhook do Discord; a URL nunca volta |
+| `alerts-get` / `alerts-save` / `alerts-remove` | com sessão | `{ webhook?, news, rank, weekly }` | `200 { configured, news, rank, weekly }` — só webhook do Discord; a URL nunca volta |
 | `goals-get` / `goals-save` | com sessão | `{ steamId, goals?: [{ metric, target, heroId }] }` | `200 { goals }` — até 8 metas por perfil; formato errado → `400 invalid_goals` |
 
 Erros próprios do auth (além dos da tabela geral): `401
@@ -929,8 +930,9 @@ Senha esquecida: o admin gera um link de uso único no painel.
 Chamada pela Vercel às 22h de Brasília com `Authorization: Bearer
 CRON_SECRET` (sem a variável, responde sempre `401`). Grava o pico de
 jogadores do Deadlock, as horas dos perfis das contas aprovadas (com
-`STEAM_API_KEY` ou a chave guardada na conta) e envia os avisos do Discord. Rodar duas vezes no dia não
-duplica nada.
+`STEAM_API_KEY` ou a chave guardada na conta) e envia os avisos do Discord. O resumo
+semanal cobre de segunda a domingo, em Brasília, e sai na primeira coleta depois que a
+semana acaba; se falhar, tenta na noite seguinte. Rodar duas vezes no dia não duplica nada.
 
 ## `client/src/api.ts` — o que o agente do cliente precisa saber
 

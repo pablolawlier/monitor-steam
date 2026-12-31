@@ -152,11 +152,12 @@ function AlertsForm({ status, onChange }: { status: AlertStatus; onChange: (stat
   const [webhook, setWebhook] = useState("");
   const [news, setNews] = useState(status.configured ? status.news : true);
   const [rank, setRank] = useState(status.configured ? status.rank : true);
+  const [weekly, setWeekly] = useState(status.configured ? status.weekly : true);
   const [state, setState] = useState<{ busy: boolean; error: string }>({ busy: false, error: "" });
   async function run(action: "save" | "remove") {
     setState({ busy: true, error: "" });
     try {
-      onChange(await authAlerts(action, { webhook, news, rank }));
+      onChange(await authAlerts(action, { webhook, news, rank, weekly }));
       setState({ busy: false, error: "" });
     } catch (e) {
       setState({ busy: false, error: e instanceof Error ? e.message : "Não consegui salvar agora." });
@@ -172,7 +173,9 @@ function AlertsForm({ status, onChange }: { status: AlertStatus; onChange: (stat
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--text)]">
         <label className="flex items-center gap-2"><input type="checkbox" checked={news} onChange={(e) => setNews(e.target.checked)} />Patch ou notícia nova</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={rank} onChange={(e) => setRank(e.target.checked)} />Meu rank mudou</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} />Resumo da semana</label>
       </div>
+      <p className="max-w-[70ch] text-sm text-[var(--dim)]">O resumo chega na segunda à noite, com partidas, vitórias, rank e metas do perfil ativo, de segunda a domingo. O primeiro, da última semana completa, chega já na próxima noite.</p>
       {state.error && <p role="alert" className="text-sm font-semibold text-[var(--red)]">{state.error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={state.busy} className="paper px-5 text-sm font-extrabold disabled:opacity-60">Salvar</button>

@@ -6,6 +6,7 @@ import { isDiscordWebhook } from "../server/alerts.js";
 import { htmlToText } from "../server/deadlock/news.js";
 import { resolveWindow } from "../server/deadlock/window.js";
 import { saoPauloDay, upsertDay } from "../server/history.js";
+import { lastClosedWeek } from "../server/weekly.js";
 
 // Real handlers over a fake Upstash; every other request goes to `outside`.
 const HOOK = `https://discord.com/api/webhooks/123456789012345678/${"a".repeat(68)}`;
@@ -13,6 +14,7 @@ let redis: Map<string, string | Set<string>>;
 let sent: { url: string; body: string }[];
 let discordOk: boolean;
 let badge: number;
+let history: object[] | null;
 
 function run([cmd, key = "", ...args]: string[]): unknown {
   const value = redis.get(key);
@@ -36,6 +38,7 @@ function outside(url: string, init?: RequestInit): Response {
     return new Response(null, { status: discordOk ? 204 : 404 });
   }
   if (url.includes("GetOwnedGames")) return json({ response: { games: [{ playtime_forever: 600, playtime_2weeks: 60 }] } });
+  if (url.includes("/match-history")) return history ? json(history) : new Response("{}", { status: 500 });
   if (url.includes("/rank")) return json({ badge });
   return new Response("{}", { status: 404 });
 }
@@ -64,6 +67,7 @@ beforeEach(async () => {
   sent = [];
   discordOk = true;
   badge = 91;
+  history = [];
   vi.stubEnv("KV_REST_API_URL", "https://kv.test");
   vi.stubEnv("KV_REST_API_TOKEN", "t");
   vi.stubEnv("CRON_SECRET", "cron-secret");
@@ -146,7 +150,7 @@ test("alerts: only Discord URLs, and the URL never comes back", async () => {
   expect((await auth("alerts-save", { webhook: "https://evil.test/", news: true }, member)).status).toBe(400);
   expect((await auth("alerts-get")).status).toBe(401);
   const saved = await auth("alerts-save", { webhook: HOOK, rank: true }, member);
-  expect(saved.body).toEqual({ configured: true, news: false, rank: true });
+  expect(saved.body).toEqual({ configured: true, news: false, rank: true, weekly: false });
   expect(JSON.stringify((await auth("alerts-get", {}, member)).body)).not.toContain("webhooks");
   expect(sent).toHaveLength(1);
 });
@@ -188,6 +192,32 @@ test("cron: needs the secret, one entry per day, alerts on rank change", async (
   sent = [];
   expect((await cron("cron-secret")).body.alerts).toBe(1);
   expect(sent[0]?.body).toContain("Subiu");
+  expect((await cron("cron-secret")).body.alerts).toBe(0);
+});
+
+test("cron: the weekly summary goes out once, and a failure is retried", async () => {
+  await auth("alerts-save", { webhook: HOOK, weekly: true }, member);
+  const t = Date.parse(`${lastClosedWeek()}T20:00:00-03:00`) / 1000;
+  const goal = { metric: "deaths", target: 5, heroId: null };
+  await auth("goals-save", { steamId: "76561199445885736", goals: [goal] }, member);
+  history = null;
+  sent = [];
+  expect((await cron("cron-secret")).body.alerts).toBe(0);
+  history = [1, 2, 3].map((id) => ({
+    match_id: id, start_time: t + id * 3000, hero_id: 1, match_mode: 1, game_mode: 1, match_result: 0, player_team: 0,
+    player_kills: 5, player_deaths: 4, player_assists: 5, net_worth: 30000, match_duration_s: 1800,
+  }));
+  discordOk = false;
+  expect((await cron("cron-secret")).body.alerts).toBe(0);
+  discordOk = true;
+  sent = [];
+  expect((await cron("cron-secret")).body.alerts).toBe(1);
+  expect(sent[0]?.body).toContain("3 partidas, 3 vitórias");
+  expect(sent[0]?.body).toContain("**cumprida**");
+  expect((await cron("cron-secret")).body.alerts).toBe(0);
+  // Desligar e ligar de novo não repete a mesma semana.
+  await auth("alerts-save", { weekly: false }, member);
+  await auth("alerts-save", { weekly: true }, member);
   expect((await cron("cron-secret")).body.alerts).toBe(0);
 });
 

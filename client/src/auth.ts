@@ -169,12 +169,13 @@ export interface AlertStatus {
   configured: boolean;
   news: boolean;
   rank: boolean;
+  weekly: boolean;
 }
 
 /** Avisos no Discord. A URL do webhook só sobe, nunca volta. */
 export async function authAlerts(
   action: "get" | "save" | "remove",
-  body: { webhook?: string; news?: boolean; rank?: boolean } = {},
+  body: { webhook?: string; news?: boolean; rank?: boolean; weekly?: boolean } = {},
 ): Promise<AlertStatus> {
   return postAuth<AlertStatus>(`alerts-${action}`, body);
 }

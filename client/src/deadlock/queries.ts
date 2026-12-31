@@ -3,7 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type {
-  BenchmarkResponse, BuildListResponse, BuildStatsResponse, MapResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, SocialResponse, TrendsResponse,
+  BenchmarkResponse, BuildListResponse, BuildStatsResponse, MapResponse, MatchTimelineResponse, NewsItem, PlayerResponse, PulseResponse, RankHeroesResponse, SocialResponse, TrendsResponse,
 } from "../../../shared/deadlock";
 import {
   DEFAULT_FILTER, getBuildDetail, getDeadlock, getHeroCounters, getHeroMaxFirst, getHeroMeta, getHeroProfile,
@@ -52,6 +52,9 @@ export const useBenchmark = (heroId: number | null, tier: number) =>
     360,
     heroId !== null,
   );
+
+export const useRankHeroes = (tier: number, enabled: boolean) =>
+  useDl(["rank-heroes", tier], () => getDeadlock<RankHeroesResponse>("rank-heroes", { tier }), 360, enabled);
 
 export const useHeroRoster = (filter: MetaFilter = DEFAULT_FILTER) =>
   useDl(["roster", filter], () => getHeroRoster(filter), 360);

@@ -2,6 +2,9 @@
 // playerStats.test.ts.
 
 import type { BenchmarkMetric, PlayerMatch } from "../../../shared/deadlock";
+import { summarize, type Summary } from "../../../shared/stats";
+
+export { byHero, summarize, type Summary } from "../../../shared/stats";
 
 export type ModeFilter = "todas" | "ranked" | "brawl";
 
@@ -11,32 +14,6 @@ export function filterMatches(matches: PlayerMatch[], since: number, mode: ModeF
       m.t >= since &&
       (mode === "brawl" ? m.mode === "brawl" : mode === "ranked" ? m.mode === "ranked" : m.mode !== "brawl"),
   );
-}
-
-export interface Summary {
-  matches: number;
-  wins: number;
-  winRate: number;
-  kda: number;
-  soulsPerMin: number;
-  deaths: number;
-  hours: number;
-}
-
-export function summarize(matches: PlayerMatch[]): Summary {
-  const sum = (fn: (m: PlayerMatch) => number) => matches.reduce((total, m) => total + fn(m), 0);
-  const n = matches.length;
-  const seconds = sum((m) => m.durationS);
-  const wins = sum((m) => (m.won ? 1 : 0));
-  return {
-    matches: n,
-    wins,
-    winRate: n > 0 ? wins / n : 0,
-    kda: sum((m) => m.k + m.a) / Math.max(sum((m) => m.d), 1),
-    soulsPerMin: seconds > 0 ? sum((m) => m.souls) / (seconds / 60) : 0,
-    deaths: n > 0 ? sum((m) => m.d) / n : 0,
-    hours: seconds / 3600,
-  };
 }
 
 /** Intervalo de Wilson (95%): onde o win rate "de verdade" deve estar. */
@@ -153,18 +130,6 @@ export function compareToRuler(
       advice: def.advice,
     }];
   });
-}
-
-export interface HeroLine extends Summary {
-  heroId: number;
-}
-
-export function byHero(matches: PlayerMatch[]): HeroLine[] {
-  const groups = new Map<number, PlayerMatch[]>();
-  for (const m of matches) groups.set(m.heroId, [...(groups.get(m.heroId) ?? []), m]);
-  return [...groups]
-    .map(([heroId, list]) => ({ heroId, ...summarize(list) }))
-    .sort((a, b) => b.matches - a.matches);
 }
 
 /** Maior sequência de vitórias. `matches` vem do mais recente ao mais antigo. */

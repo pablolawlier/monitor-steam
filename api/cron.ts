@@ -8,14 +8,16 @@
 import { timingSafeEqual } from "node:crypto";
 import { loadAlerts, saveAlerts, sendDiscord } from "../server/alerts.js";
 import { USERS_SET, profilesKey, userKey, type AuthUser, type SyncedProfiles } from "../server/authlib.js";
-import { deadlockGet, steamIdToAccountId } from "../server/deadlock/client.js";
+import { UpstreamNotFound, deadlockGet, heroCatalog, steamIdToAccountId } from "../server/deadlock/client.js";
 import { fetchNews } from "../server/deadlock/news.js";
-import { fetchRankTiers } from "../server/deadlock/player.js";
+import { fetchPlayerMatches, fetchRankTiers } from "../server/deadlock/player.js";
 import { fetchConcurrent } from "../server/deadlock/world.js";
+import { loadGoals } from "../server/goals.js";
 import { recordHours, recordPeak } from "../server/history.js";
 import { mapLimit, timeoutSignal, type VercelRequest, type VercelResponse } from "../server/http.js";
 import { kvMGet, kvSMembers } from "../server/kv.js";
 import { loadAccountSteamKey, loadStoredSteamKey } from "../server/steamKeys.js";
+import { lastClosedWeek, weeklySummary } from "../server/weekly.js";
 
 function authorized(req: VercelRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -92,6 +94,7 @@ async function sendAlerts(accounts: Account[]): Promise<number> {
   const tiers = await fetchRankTiers().catch(() => []);
   const rankName = (badge: number): string =>
     `${tiers.find((t) => t.tier === Math.floor(badge / 10))?.name ?? "Rank"} ${badge % 10}`;
+  const week = lastClosedWeek();
   const sent = await mapLimit(accounts, 4, async (account) => {
     try {
       const settings = await loadAlerts(account.id);
@@ -105,10 +108,31 @@ async function sendAlerts(accounts: Account[]): Promise<number> {
       }
       const profile =
         account.profiles.profiles.find((p) => p.id === account.profiles.activeId) ?? account.profiles.profiles[0];
-      if (settings.rank && profile) {
-        const raw = await deadlockGet(`/v1/players/${steamIdToAccountId(profile.steamId)}/rank`).catch(() => null);
+      // Uma coleta que falhou na segunda sai na noite seguinte.
+      const weekDue = settings.weekly === true && (settings.weekSent ?? "") < week;
+      if (profile && (settings.rank || weekDue)) {
+        const accountId = steamIdToAccountId(profile.steamId);
+        const raw = await deadlockGet(`/v1/players/${accountId}/rank`).catch(() => null);
         const badge = (raw as { badge?: number } | null)?.badge;
-        if (badge) {
+        if (weekDue) {
+          const matches = await fetchPlayerMatches(accountId).catch((e: unknown) => (e instanceof UpstreamNotFound ? [] : null));
+          if (matches) {
+            const heroes = await heroCatalog().catch(() => null);
+            const summary = weeklySummary({
+              week,
+              name: profile.name,
+              matches,
+              badge: badge || null,
+              goals: await loadGoals(account.id, profile.steamId),
+              heroName: (id) => heroes?.get(id)?.name ?? `Herói ${id}`,
+              rankName,
+            });
+            // Na frente: se a mensagem passar do limite, o corte é nas notícias.
+            if (summary) lines.unshift(summary);
+            next.weekSent = week;
+          }
+        }
+        if (settings.rank && badge) {
           const last = settings.lastRank;
           if (last && last.steamId === profile.steamId && last.badge !== badge) {
             lines.push(

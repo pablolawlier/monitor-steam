@@ -1,32 +1,9 @@
 // Contas das metas semanais. Sem rede e sem React: testado em goals.test.ts.
 
 import type { Goal, GoalMetric, PlayerMatch } from "../../../shared/deadlock";
-import { formatKda } from "../format";
-import { count, decimal, pct } from "./numbers";
-import { summarize, type Summary } from "./playerStats";
+import { MIN_MATCHES, checkGoal, goalMatches, summarize } from "../../../shared/stats";
 
-/** Com menos partidas que isso, a semana não conta: uma partida decide tudo. */
-export const MIN_MATCHES = 3;
-
-interface MetricDef {
-  label: string;
-  /** Alvo por extenso, a partir do número já formatado. */
-  title: (target: string) => string;
-  format: (value: number) => string;
-  lessIsBetter?: true;
-}
-
-export const GOAL_METRICS: Record<GoalMetric, MetricDef> = {
-  deaths: { label: "Mortes por partida", title: (n) => `No máximo ${n} mortes por partida`, format: decimal, lessIsBetter: true },
-  winRate: { label: "Taxa de vitória", title: (n) => `Vencer pelo menos ${n} das partidas`, format: pct },
-  kda: { label: "KDA", title: (n) => `KDA de pelo menos ${n}`, format: formatKda },
-  soulsPerMin: { label: "Almas por minuto", title: (n) => `Pelo menos ${n} almas por minuto`, format: count },
-};
-
-export function goalTitle({ metric, target }: Goal): string {
-  const text = metric === "soulsPerMin" ? count(target) : targetText(metric, target);
-  return GOAL_METRICS[metric].title(metric === "winRate" ? `${text}%` : text);
-}
+export { GOAL_METRICS, MIN_MATCHES, goalTitle, targetText } from "../../../shared/stats";
 
 export const goalKey = (goal: Pick<Goal, "metric" | "heroId">): string => `${goal.metric}:${goal.heroId}`;
 
@@ -47,22 +24,13 @@ function monday(now: number, back: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) - back * 7).getTime() / 1000;
 }
 
-const matchesOf = (matches: PlayerMatch[], heroId: number | null): PlayerMatch[] =>
-  matches.filter((m) => m.mode !== "brawl" && (heroId === null || m.heroId === heroId));
-
 /** Últimas semanas, da mais antiga para a atual. */
 export function goalWeeks(all: PlayerMatch[], goal: Goal, now: number, weeks = 8): GoalWeek[] {
-  const matches = matchesOf(all, goal.heroId);
-  const { format, lessIsBetter } = GOAL_METRICS[goal.metric];
+  const matches = goalMatches(all, goal.heroId);
   return Array.from({ length: weeks }, (_, i) => {
     const start = monday(now, weeks - 1 - i);
     const end = monday(now, weeks - 2 - i);
-    const summary: Summary = summarize(matches.filter((m) => m.t >= start && m.t < end));
-    const value = summary.matches > 0 ? summary[goal.metric] : null;
-    // Compara o que aparece na tela: "5" mostrado com alvo 5 conta como cumprido.
-    const same = value !== null && format(value) === format(goal.target);
-    const hit = value === null || summary.matches < MIN_MATCHES ? null : same || (lessIsBetter ? value < goal.target : value > goal.target);
-    return { start, matches: summary.matches, value, hit };
+    return { start, ...checkGoal(matches.filter((m) => m.t >= start && m.t < end), goal) };
   });
 }
 
@@ -80,7 +48,7 @@ export function goalStreak(weeks: GoalWeek[]): number {
 
 /** Média das últimas 4 semanas, para a pessoa saber de onde parte. */
 export function recentAverage(all: PlayerMatch[], metric: GoalMetric, heroId: number | null, now: number): number | null {
-  const recent = summarize(matchesOf(all, heroId).filter((m) => m.t >= now - 28 * 86400));
+  const recent = summarize(goalMatches(all, heroId).filter((m) => m.t >= now - 28 * 86400));
   return recent.matches >= MIN_MATCHES ? recent[metric] : null;
 }
 
@@ -105,7 +73,3 @@ export function parseTarget(metric: GoalMetric, text: string): number | null {
   if (n < min || n > max) return null;
   return metric === "winRate" ? n / 100 : n;
 }
-
-/** Número do alvo como se digita no campo. */
-export const targetText = (metric: GoalMetric, target: number): string =>
-  String(Math.round((metric === "winRate" ? target * 100 : target) * 100) / 100).replace(".", ",");
