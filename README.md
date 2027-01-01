@@ -18,7 +18,7 @@ contas, cache e histórico.
     tendências, por período e rank.
   - Novidades: patches traduzidos, o que mudou nos seus heróis, movimento do jogo e avisos no Discord, com resumo da semana.
   - Mapa: objetivos, caixas, criaturas, tempos e rotas de farm sugeridas.
-  - Lore: o mundo do jogo, resumido a partir das histórias dos heróis.
+  - Lore: o mundo do jogo, resumido a partir das histórias dos heróis, e 26 conversas reais entre eles, traduzidas e com a voz original.
 
 ## Pastas
 
