@@ -5,7 +5,7 @@ React + Vite no navegador, Vercel Functions no servidor e Upstash Redis para
 contas, cache e histórico.
 
 - **Monitor, Biblioteca e Conquistas**: horas, jogos, horas por dia e
-  caça-conquistas.
+  caça-conquistas, com os jogos mais fáceis de fechar em toda a biblioteca.
 - **Card**: imagem do jogo em três formatos, e card animado de partidas.
 - **Comparar**: até quatro perfis lado a lado.
 - **No celular**: dá para instalar pelo botão no topo; abre em tela cheia, com
@@ -18,7 +18,7 @@ contas, cache e histórico.
     tendências, por período e rank.
   - Novidades: patches traduzidos, o que mudou nos seus heróis, movimento do jogo e avisos no Discord, com resumo da semana.
   - Mapa: objetivos, caixas, criaturas, tempos e rotas de farm sugeridas.
-  - Lore: o mundo do jogo, resumido a partir das histórias dos heróis.
+  - Lore: o mundo do jogo, resumido a partir das histórias dos heróis, e 26 conversas reais entre eles, traduzidas e com a voz original.
 
 ## Pastas
 

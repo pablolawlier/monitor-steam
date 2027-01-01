@@ -2,10 +2,12 @@
 // (`description.lore` da API comunitária). Texto fixo: a API não tem uma
 // história geral do jogo.
 
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import patronsUrl from "../assets/deadlock-poster.jpg";
-import { Link } from "../router";
-import { heroPath } from "./parts";
+import { Link, useRoute } from "../router";
+import { Message, Tabs, deadlockPath, heroPath } from "./parts";
+
+const Dialogues = lazy(() => import("./Dialogues").then((m) => ({ default: m.Dialogues })));
 
 function Hero({ name }: { name: string }) {
   return <Link to={heroPath({ name })} className="link">{name}</Link>;
@@ -39,6 +41,7 @@ const FACTIONS: { name: string; text: ReactNode }[] = [
 ];
 
 export function Lore() {
+  const talking = useRoute().params.get("ver") === "dialogos";
   return (
     <article className="space-y-8">
       <header
@@ -51,80 +54,93 @@ export function Lore() {
         </div>
       </header>
 
-      <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 3xl:grid-cols-3 text-[var(--text)]">
-        <Chapter title="O Turbilhão">
-          <p>
-            Muita gente acredita que o sobrenatural chegou ao mundo há 50 anos. Não é verdade: ele sempre esteve por
-            trás do folclore, e famílias como a de <Hero name="Warden" /> passaram gerações se preparando para
-            enfrentá-lo.
-          </p>
-          <p>
-            O que mudou foi o <strong>primeiro Turbilhão</strong>, o evento que revelou o sobrenatural ao público. Um
-            portal se abriu no Central Park. Espíritos voltaram ao plano mortal, como o de <Hero name="Vindicta" />,
-            vítima dos julgamentos das bruxas de Salém.
-          </p>
-        </Chapter>
+      <Tabs
+        label="Partes da Lore"
+        items={[
+          { to: deadlockPath("/deadlock/lore"), text: "O mundo", active: !talking },
+          { to: deadlockPath("/deadlock/lore", { ver: "dialogos" }), text: "Diálogos", active: talking },
+        ]}
+      />
 
-        <Chapter title="O novo mundo">
-          <p>
-            A magia virou parte da vida, da lei e da guerra. Governos criaram regras para o seu uso e trancaram os
-            ocultistas mais perigosos no Sussurro Perdido, a masmorra onde <Hero name="Seven" /> esteve preso até rir
-            da própria execução e escapar.
-          </p>
-          <p>
-            Videntes passaram a prever ameaças com décadas de antecedência, e muitas guerras foram evitadas. Outras só
-            mudaram de forma e hoje são travadas por empresas militares paranormais. No Império Soviético, quem governa
-            é o fantasma de Catarina, a Grande.
-          </p>
-        </Chapter>
-
-        <Chapter title="Nova Iorque" wide="two">
-          <p>
-            A cidade ganhou o apelido de <strong>Maçã Amaldiçoada</strong>. Nela, <Hero name="Infernus" />, uma
-            criatura de outra dimensão que domina o fogo, trabalha em um bar. A unicórnio <Hero name="Celeste" /> se
-            esconde à vista de todos no circo de Coney Island. <Hero name="Mina" />, vampira novata, quer ser
-            Viscondessa. E o casal de fantasmas <Hero name="Sinclair" /> continua brigando depois da morte.
-          </p>
-          <p>
-            No subsolo, os Tuneleiros de <Hero name="Mo & Krill" /> levam mercadoria ilegal de um bairro a outro, e
-            o <Hero name="Rat King" /> planeja tomar Long Island.
-          </p>
-        </Chapter>
-
-        <Chapter title="Quem disputa o poder" wide="all">
-          <dl className="border-b border-[var(--border)]">
-            {FACTIONS.map((f) => (
-              <div key={f.name} className="break-inside-avoid border-t border-[var(--border)] py-3 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-4 xl:block">
-                <dt className="font-extrabold">{f.name}</dt>
-                <dd className="text-[var(--dim)]">{f.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </Chapter>
-
-        <Chapter title="Os Patronos e o Ritual" wide="all">
-          <p>
-            Além do nosso mundo existem os <strong>Patronos</strong>. Há quem queira invocá-los, cada um pelo seu
-            motivo. <Hero name="Viscous" /> quer proteger o oceano do Adversário, um predador que aterroriza as
-            profundezas. <Hero name="Rat King" /> quer garantir a sua conquista. <Hero name="Violet" /> recorreu ao{" "}
-            <strong>Ritual</strong> pela chance de mostrar a sua arte ao mundo.
-          </p>
-          <p>
-            Outros querem impedir. <Hero name="Warden" /> foi treinado desde cedo com um único objetivo: não deixar os
-            Patronos entrarem no nosso mundo.
-          </p>
-          <p>
-            Enquanto isso, gente em busca de poder chega à cidade. E <Hero name="Baba" />, no seu banco do Central
-            Park, não vai ficar sentada vendo Manhattan ser destruída.
-          </p>
-        </Chapter>
-
-        <p className="border-t border-[var(--border)] pt-4 text-sm xl:col-span-full text-[var(--dim)]">
-          Resumo feito pelo Monitor Steam a partir das histórias dos heróis, não um texto oficial. Duas ligações são
-          interpretação nossa: que o Turbilhão, o portal do Central Park e os “50 anos” são o mesmo evento, e que o
-          Ritual serve para invocar os Patronos.
-        </p>
-      </div>
+      {talking ? <Suspense fallback={<Message>Abrindo os diálogos…</Message>}><Dialogues /></Suspense> : <World />}
     </article>
+  );
+}
+
+function World() {
+  return (
+    <div className="grid max-w-[68ch] gap-x-12 gap-y-10 text-base leading-relaxed xl:max-w-none xl:grid-cols-2 3xl:grid-cols-3 text-[var(--text)]">
+      <Chapter title="O Turbilhão">
+        <p>
+          Muita gente acredita que o sobrenatural chegou ao mundo há 50 anos. Não é verdade: ele sempre esteve por
+          trás do folclore, e famílias como a de <Hero name="Warden" /> passaram gerações se preparando para
+          enfrentá-lo.
+        </p>
+        <p>
+          O que mudou foi o <strong>primeiro Turbilhão</strong>, o evento que revelou o sobrenatural ao público. Um
+          portal se abriu no Central Park. Espíritos voltaram ao plano mortal, como o de <Hero name="Vindicta" />,
+          vítima dos julgamentos das bruxas de Salém.
+        </p>
+      </Chapter>
+
+      <Chapter title="O novo mundo">
+        <p>
+          A magia virou parte da vida, da lei e da guerra. Governos criaram regras para o seu uso e trancaram os
+          ocultistas mais perigosos no Sussurro Perdido, a masmorra onde <Hero name="Seven" /> esteve preso até rir
+          da própria execução e escapar.
+        </p>
+        <p>
+          Videntes passaram a prever ameaças com décadas de antecedência, e muitas guerras foram evitadas. Outras só
+          mudaram de forma e hoje são travadas por empresas militares paranormais. No Império Soviético, quem governa
+          é o fantasma de Catarina, a Grande.
+        </p>
+      </Chapter>
+
+      <Chapter title="Nova Iorque" wide="two">
+        <p>
+          A cidade ganhou o apelido de <strong>Maçã Amaldiçoada</strong>. Nela, <Hero name="Infernus" />, uma
+          criatura de outra dimensão que domina o fogo, trabalha em um bar. A unicórnio <Hero name="Celeste" /> se
+          esconde à vista de todos no circo de Coney Island. <Hero name="Mina" />, vampira novata, quer ser
+          Viscondessa. E o casal de fantasmas <Hero name="Sinclair" /> continua brigando depois da morte.
+        </p>
+        <p>
+          No subsolo, os Tuneleiros de <Hero name="Mo & Krill" /> levam mercadoria ilegal de um bairro a outro, e
+          o <Hero name="Rat King" /> planeja tomar Long Island.
+        </p>
+      </Chapter>
+
+      <Chapter title="Quem disputa o poder" wide="all">
+        <dl className="border-b border-[var(--border)]">
+          {FACTIONS.map((f) => (
+            <div key={f.name} className="break-inside-avoid border-t border-[var(--border)] py-3 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-4 xl:block">
+              <dt className="font-extrabold">{f.name}</dt>
+              <dd className="text-[var(--dim)]">{f.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </Chapter>
+
+      <Chapter title="Os Patronos e o Ritual" wide="all">
+        <p>
+          Além do nosso mundo existem os <strong>Patronos</strong>. Há quem queira invocá-los, cada um pelo seu
+          motivo. <Hero name="Viscous" /> quer proteger o oceano do Adversário, um predador que aterroriza as
+          profundezas. <Hero name="Rat King" /> quer garantir a sua conquista. <Hero name="Violet" /> recorreu ao{" "}
+          <strong>Ritual</strong> pela chance de mostrar a sua arte ao mundo.
+        </p>
+        <p>
+          Outros querem impedir. <Hero name="Warden" /> foi treinado desde cedo com um único objetivo: não deixar os
+          Patronos entrarem no nosso mundo.
+        </p>
+        <p>
+          Enquanto isso, gente em busca de poder chega à cidade. E <Hero name="Baba" />, no seu banco do Central
+          Park, não vai ficar sentada vendo Manhattan ser destruída.
+        </p>
+      </Chapter>
+
+      <p className="border-t border-[var(--border)] pt-4 text-sm xl:col-span-full text-[var(--dim)]">
+        Resumo feito pelo Monitor Steam a partir das histórias dos heróis, não um texto oficial. Uma ligação é
+        interpretação nossa: que o Turbilhão, o portal do Central Park e os “50 anos” são o mesmo evento.
+      </p>
+    </div>
   );
 }

@@ -24,6 +24,8 @@ export interface ApiErrorBody {
   message: string;
 }
 
+import type { ProgressMap } from "./achievementMath";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -727,6 +729,22 @@ export async function getAchievementsHub(
   });
 }
 
+export interface AchievementsProgressResponse {
+  /** Só os jogos lidos. `total` 0 = o jogo não tem conquistas. */
+  games: { appid: number; unlocked: number; total: number }[];
+  /** A Steam pediu para parar: o resto fica para depois. */
+  limited: boolean;
+}
+
+/** Quantas conquistas de quantas, em até 40 jogos por chamada. */
+export function getAchievementsProgress(args: AchievementsHubArgs): Promise<AchievementsProgressResponse> {
+  return postSteam<AchievementsProgressResponse>("achievements-progress", {
+    steamId: args.steamId,
+    appids: args.appids,
+    apiKey: args.apiKey,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Steam friends list (tab "Comparar") — the selector that lets the user
 // pick 2-4 friends to compare. The server resolves names/avatars/
@@ -973,6 +991,26 @@ export function saveCachedAchievementsHub(steamId: string, hub: AchievementsHubR
     localStorage.setItem(`${ACHIEVEMENTS_HUB_CACHE_KEY}:${steamId}`, JSON.stringify(entry));
   } catch {
     // storage full/blocked: the tab just fetches live next time
+  }
+}
+
+const progressKey = (steamId: string): string => `monitor-steam:achievements-progress:${steamId}`;
+
+/** Progresso já lido de cada jogo da biblioteca, por appid. */
+export function loadAchievementsProgress(steamId: string): ProgressMap {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(progressKey(steamId)) ?? "{}") as unknown;
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as ProgressMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveAchievementsProgress(steamId: string, progress: ProgressMap): void {
+  try {
+    localStorage.setItem(progressKey(steamId), JSON.stringify(progress));
+  } catch {
+    // storage cheio ou bloqueado: a próxima visita lê de novo
   }
 }
 
